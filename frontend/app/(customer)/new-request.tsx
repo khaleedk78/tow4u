@@ -30,34 +30,76 @@ export default function NewRequestScreen() {
     address: string;
   };
 
+  // Default to Winnipeg center if no location provided
+  const defaultLat = 49.8951;
+  const defaultLng = -97.1384;
+
   const [notes, setNotes] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
   const [pickupAddress, setPickupAddress] = useState(address || '');
   const [pickupCoords, setPickupCoords] = useState({
-    lat: lat ? parseFloat(lat) : 0,
-    lng: lng ? parseFloat(lng) : 0,
+    lat: lat && !isNaN(parseFloat(lat)) ? parseFloat(lat) : defaultLat,
+    lng: lng && !isNaN(parseFloat(lng)) ? parseFloat(lng) : defaultLng,
   });
   const [destinationAddress, setDestinationAddress] = useState('');
   const [destinationCoords, setDestinationCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loadingLocation, setLoadingLocation] = useState(false);
+  const [locationError, setLocationError] = useState('');
 
   const serviceName = SERVICE_TYPES.find((s) => s.id === serviceType)?.label || serviceType || 'Service';
   const requiresDestination = serviceType === 'tow';
 
-  // If no coordinates passed, try to get current location
+  // Try to get location on mount, but don't block if it fails
   useEffect(() => {
-    if (!pickupCoords.lat || !pickupCoords.lng || isNaN(pickupCoords.lat) || isNaN(pickupCoords.lng)) {
+    // Only auto-fetch if we're using default coords
+    if (pickupCoords.lat === defaultLat && pickupCoords.lng === defaultLng && !address) {
       getCurrentLocation();
     }
   }, []);
 
   const getCurrentLocation = async () => {
     setLoadingLocation(true);
+    setLocationError('');
     try {
+      // For web, use native geolocation API
+      if (Platform.OS === 'web' && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          async (position) => {
+            const { latitude, longitude } = position.coords;
+            setPickupCoords({ lat: latitude, lng: longitude });
+            
+            // Try to get address via reverse geocoding
+            try {
+              const [addr] = await Location.reverseGeocodeAsync({ latitude, longitude });
+              if (addr) {
+                const addressStr = `${addr.street || ''} ${addr.city || ''}, ${addr.region || ''}`.trim();
+                setPickupAddress(addressStr || 'Location detected');
+              } else {
+                setPickupAddress('Location detected');
+              }
+            } catch (e) {
+              setPickupAddress('Location detected');
+            }
+            setLoadingLocation(false);
+          },
+          (error) => {
+            console.log('Geolocation error:', error.message);
+            setLocationError('Could not get location. Using Winnipeg center.');
+            setPickupAddress('Winnipeg, MB (default)');
+            setLoadingLocation(false);
+          },
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+        );
+        return;
+      }
+
+      // For mobile, use expo-location
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Location permission is required.');
+        setLocationError('Location permission denied. Using default location.');
+        setPickupAddress('Winnipeg, MB (default)');
+        setLoadingLocation(false);
         return;
       }
 
@@ -68,17 +110,28 @@ export default function NewRequestScreen() {
       });
 
       // Get address
-      const [addr] = await Location.reverseGeocodeAsync({
-        latitude: loc.coords.latitude,
-        longitude: loc.coords.longitude,
-      });
-      if (addr) {
-        const addressStr = `${addr.street || ''} ${addr.city || ''}, ${addr.region || ''}`.trim();
-        setPickupAddress(addressStr);
+      try {
+        const [addr] = await Location.reverseGeocodeAsync({
+          latitude: loc.coords.latitude,
+          longitude: loc.coords.longitude,
+        });
+        if (addr) {
+          const addressStr = `${addr.street || ''} ${addr.city || ''}, ${addr.region || ''}`.trim();
+          setPickupAddress(addressStr || 'Location detected');
+        } else {
+          setPickupAddress('Location detected');
+        }
+      } catch (e) {
+        setPickupAddress('Location detected');
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Location error:', error);
-      Alert.alert('Error', 'Could not get your location. Please try again.');
+      setLocationError('Could not get location. Using default.');
+      setPickupAddress('Winnipeg, MB (default)');
+    } finally {
+      setLoadingLocation(false);
+    }
+  };
     } finally {
       setLoadingLocation(false);
     }
