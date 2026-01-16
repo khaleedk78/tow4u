@@ -64,18 +64,40 @@ export default function CustomerProfileScreen() {
 
   const menuItems = [
     {
+      id: 'vehicles',
+      title: 'My Vehicles',
+      icon: 'car',
+      subtitle: 'Manage your saved vehicles',
+      onPress: () => router.push('/(customer)/vehicles'),
+    },
+    {
+      id: 'locations',
+      title: 'Saved Locations',
+      icon: 'location',
+      subtitle: 'Home, work, and favorite places',
+      onPress: () => router.push('/(customer)/locations'),
+    },
+    {
+      id: 'history',
+      title: 'Service History',
+      icon: 'time',
+      subtitle: 'View past services and receipts',
+      onPress: () => router.push('/(customer)/history'),
+    },
+    {
+      id: 'rewards',
+      title: 'TOW4U Rewards',
+      icon: 'gift',
+      subtitle: 'Earn points and redeem rewards',
+      onPress: () => router.push('/(customer)/rewards'),
+      badge: 'New',
+    },
+    {
       id: 'payment',
       title: 'Payment Methods',
       icon: 'card',
       subtitle: 'Manage your payment options',
       onPress: () => Alert.alert('Coming Soon', 'Payment methods management will be available soon.'),
-    },
-    {
-      id: 'history',
-      title: 'Job History',
-      icon: 'time',
-      subtitle: 'View past services and receipts',
-      onPress: () => router.push('/(customer)/requests'),
     },
     {
       id: 'driver',
