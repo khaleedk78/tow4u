@@ -132,10 +132,6 @@ export default function NewRequestScreen() {
       setLoadingLocation(false);
     }
   };
-    } finally {
-      setLoadingLocation(false);
-    }
-  };
 
   const pickImage = async () => {
     if (photos.length >= 3) {
