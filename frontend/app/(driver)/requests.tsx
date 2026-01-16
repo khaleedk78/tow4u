@@ -122,6 +122,14 @@ export default function DriverRequestsScreen() {
   const renderRequest = ({ item }: { item: ServiceRequest }) => {
     return (
       <View style={styles.requestCard}>
+        {/* Emergency Badge */}
+        {item.is_emergency && (
+          <View style={styles.emergencyBadge}>
+            <Ionicons name="alert-circle" size={14} color={COLORS.white} />
+            <Text style={styles.emergencyText}>EMERGENCY</Text>
+          </View>
+        )}
+
         <View style={styles.requestHeader}>
           <View style={styles.serviceBadge}>
             <Text style={styles.serviceText}>{getServiceLabel(item.service_type)}</Text>
@@ -145,6 +153,14 @@ export default function DriverRequestsScreen() {
               {item.pickup_location?.address || 'Location set'}
             </Text>
           </View>
+          {item.destination_location?.address && (
+            <View style={styles.detailRow}>
+              <Ionicons name="flag" size={16} color={COLORS.success} />
+              <Text style={styles.detailText} numberOfLines={1}>
+                To: {item.destination_location.address}
+              </Text>
+            </View>
+          )}
           {item.notes && (
             <View style={styles.detailRow}>
               <Ionicons name="document-text" size={16} color={COLORS.textSecondary} />
@@ -152,6 +168,33 @@ export default function DriverRequestsScreen() {
             </View>
           )}
         </View>
+
+        {/* Photos Section */}
+        {item.photos && item.photos.length > 0 && (
+          <View style={styles.photosSection}>
+            <View style={styles.photosSectionHeader}>
+              <Ionicons name="camera" size={16} color={COLORS.textSecondary} />
+              <Text style={styles.photosLabel}>{item.photos.length} Photo{item.photos.length > 1 ? 's' : ''}</Text>
+            </View>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.photosScroll}>
+              {item.photos.map((photo, index) => (
+                <TouchableOpacity
+                  key={index}
+                  onPress={() => {
+                    setSelectedPhoto(photo);
+                    setPhotoViewerVisible(true);
+                  }}
+                >
+                  <Image
+                    source={{ uri: photo.startsWith('data:') ? photo : `data:image/jpeg;base64,${photo}` }}
+                    style={styles.photoThumbnail}
+                    resizeMode="cover"
+                  />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        )}
 
         <View style={styles.requestFooter}>
           <Text style={styles.timeText}>
