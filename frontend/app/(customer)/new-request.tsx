@@ -20,8 +20,11 @@ import * as Location from 'expo-location';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
 
+import { useAuth } from '@/src/context/AuthContext';
+
 export default function NewRequestScreen() {
   const router = useRouter();
+  const { user, isAuthenticated, loading: authLoading } = useAuth();
   const params = useLocalSearchParams();
   const { serviceType, lat, lng, address } = params as {
     serviceType: string;
@@ -49,6 +52,17 @@ export default function NewRequestScreen() {
 
   const serviceName = SERVICE_TYPES.find((s) => s.id === serviceType)?.label || serviceType || 'Service';
   const requiresDestination = serviceType === 'tow';
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      Alert.alert(
+        'Login Required',
+        'Please log in to submit a service request.',
+        [{ text: 'OK', onPress: () => router.replace('/(auth)/welcome') }]
+      );
+    }
+  }, [authLoading, isAuthenticated]);
 
   // Try to get location on mount, but don't block if it fails
   useEffect(() => {
