@@ -115,7 +115,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const response = await api.post('/auth/session', { session_id: sessionId });
       const { user: userData, session_token } = response.data;
       
+      // Store in AsyncStorage (localStorage on web)
       await AsyncStorage.setItem('session_token', session_token);
+      
+      // Also store in a cookie for web as backup
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        document.cookie = `tow4u_token=${session_token}; path=/; max-age=${7*24*60*60}; SameSite=Lax`;
+      }
+      
       setUser(userData);
       console.log('Session exchanged successfully for:', userData.email);
     } catch (error) {
