@@ -13,19 +13,27 @@ import {
   Modal,
   KeyboardAvoidingView,
   Platform,
+  Image,
+  ScrollView,
+  Dimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
+
+const { width } = Dimensions.get('window');
 
 interface ServiceRequest {
   request_id: string;
   service_type: string;
   customer_name: string;
   pickup_location: { lat: number; lng: number; address?: string };
+  destination_location?: { lat: number; lng: number; address?: string };
   notes?: string;
+  photos?: string[];
   distance_km?: number;
   created_at: string;
+  is_emergency?: boolean;
 }
 
 export default function DriverRequestsScreen() {
