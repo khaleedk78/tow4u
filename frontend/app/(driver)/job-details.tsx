@@ -80,11 +80,16 @@ export default function DriverJobDetailsScreen() {
       });
       
       await api.put(`/jobs/${jobId}/location`, {
-        lat: location.coords.latitude,
-        lng: location.coords.longitude,
+        location: {
+          lat: location.coords.latitude,
+          lng: location.coords.longitude,
+        },
       });
-    } catch (error) {
-      console.error('Failed to send location update:', error);
+      
+      console.log('[Location] Update sent successfully');
+    } catch (error: any) {
+      console.error('[Location] Failed to send location update:', error?.response?.data || error?.message);
+      Alert.alert('Location Error', 'Failed to send location to customer');
     }
   };
 
