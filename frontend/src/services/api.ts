@@ -27,7 +27,18 @@ export const api = axios.create({
 // Add auth token to requests
 api.interceptors.request.use(async (config) => {
   try {
-    const token = await AsyncStorage.getItem('session_token');
+    let token = await AsyncStorage.getItem('session_token');
+    
+    // Fallback: check cookie on web
+    if (!token && Platform.OS === 'web' && typeof document !== 'undefined') {
+      const cookieMatch = document.cookie.match(/tow4u_token=([^;]+)/);
+      if (cookieMatch) {
+        token = cookieMatch[1];
+        // Re-save to AsyncStorage
+        await AsyncStorage.setItem('session_token', token);
+      }
+    }
+    
     console.log('API Request - Token found:', token ? 'yes' : 'no');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
