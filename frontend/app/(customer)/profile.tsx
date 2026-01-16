@@ -13,12 +13,14 @@ import {
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/src/context/AuthContext';
+import { api } from '@/src/services/api';
 import { COLORS, SIZES } from '@/src/constants/theme';
 
 export default function CustomerProfileScreen() {
   const router = useRouter();
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [switching, setSwitching] = useState(false);
 
   const handleLogout = () => {
     Alert.alert('Logout', 'Are you sure you want to logout?', [
@@ -38,12 +40,23 @@ export default function CustomerProfileScreen() {
   const handleSwitchToDriver = () => {
     Alert.alert(
       'Switch to Driver Mode',
-      'Would you like to register as a tow company operator?',
+      'Switch to driver mode to view and respond to service requests.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
-          text: 'Continue',
-          onPress: () => router.push('/(auth)/role-select'),
+          text: 'Switch Now',
+          onPress: async () => {
+            setSwitching(true);
+            try {
+              await api.put('/auth/role', { role: 'driver' });
+              await refreshUser();
+              router.replace('/(driver)/home');
+            } catch (error) {
+              Alert.alert('Error', 'Failed to switch to driver mode. Please try again.');
+            } finally {
+              setSwitching(false);
+            }
+          },
         },
       ]
     );
