@@ -481,12 +481,18 @@ const styles = StyleSheet.create({
     borderRadius: SIZES.radius,
     borderWidth: 1,
     borderColor: COLORS.border,
+    cursor: 'pointer',
   },
   locationText: {
     flex: 1,
     fontSize: SIZES.body2,
     color: COLORS.text,
     marginLeft: 12,
+  },
+  locationError: {
+    fontSize: SIZES.body3,
+    color: COLORS.warning,
+    marginTop: 8,
   },
   input: {
     backgroundColor: COLORS.surface,
