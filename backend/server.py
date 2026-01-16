@@ -913,7 +913,15 @@ async def get_driver_earnings(request: Request):
     
     # Get today's earnings
     today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    today_jobs = [j for j in jobs if j.get("completed_at") and j["completed_at"] >= today]
+    today_jobs = []
+    for j in jobs:
+        if j.get("completed_at"):
+            completed_at = j["completed_at"]
+            # Ensure completed_at is timezone-aware
+            if completed_at.tzinfo is None:
+                completed_at = completed_at.replace(tzinfo=timezone.utc)
+            if completed_at >= today:
+                today_jobs.append(j)
     today_earnings = sum(job["payment_amount"] - job.get("platform_commission", 0) for job in today_jobs)
     
     return {
