@@ -5,6 +5,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { api } from '../services/api';
 
+// Warm up browser for faster auth on mobile
+WebBrowser.maybeCompleteAuthSession();
+
 interface User {
   user_id: string;
   email: string;
@@ -27,6 +30,25 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+// Helper to extract session_id from URL
+const extractSessionId = (url: string): string | null => {
+  // Check hash first (#session_id=...)
+  if (url.includes('#session_id=')) {
+    return url.split('#session_id=')[1]?.split('&')[0] || null;
+  }
+  // Check query params (?session_id=... or &session_id=...)
+  const urlObj = new URL(url);
+  const sessionId = urlObj.searchParams.get('session_id');
+  if (sessionId) return sessionId;
+  
+  // Fallback: check if it's in the hash as query format
+  if (url.includes('session_id=')) {
+    const match = url.match(/session_id=([^&]+)/);
+    return match ? match[1] : null;
+  }
+  return null;
+};
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,25 +59,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const checkAuth = async () => {
     try {
-      // Check for session_id in URL (web) or deep link (mobile)
-      if (Platform.OS === 'web') {
-        const hash = window.location.hash;
-        if (hash.includes('session_id=')) {
-          const sessionId = hash.split('session_id=')[1]?.split('&')[0];
-          if (sessionId) {
-            await exchangeSession(sessionId);
-            // Clean URL
-            window.history.replaceState({}, document.title, window.location.pathname);
-            return;
-          }
+      // Check for session_id in URL (web)
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        const fullUrl = window.location.href;
+        console.log('Checking auth with URL:', fullUrl);
+        
+        const sessionId = extractSessionId(fullUrl);
+        if (sessionId) {
+          console.log('Found session_id, exchanging...');
+          await exchangeSession(sessionId);
+          // Clean URL - remove hash and query params
+          window.history.replaceState({}, document.title, window.location.pathname);
+          return;
         }
       }
 
       // Check stored session
       const token = await AsyncStorage.getItem('session_token');
+      console.log('Stored token:', token ? 'exists' : 'none');
       if (token) {
         const response = await api.get('/auth/me');
         setUser(response.data);
+        console.log('User loaded:', response.data.email);
       }
     } catch (error) {
       console.log('Auth check failed:', error);
@@ -67,11 +92,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const exchangeSession = async (sessionId: string) => {
     try {
+      console.log('Exchanging session:', sessionId.substring(0, 20) + '...');
       const response = await api.post('/auth/session', { session_id: sessionId });
       const { user: userData, session_token } = response.data;
       
       await AsyncStorage.setItem('session_token', session_token);
       setUser(userData);
+      console.log('Session exchanged successfully for:', userData.email);
     } catch (error) {
       console.error('Session exchange failed:', error);
       throw error;
@@ -82,27 +109,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       setLoading(true);
       
-      const redirectUrl = Platform.OS === 'web'
-        ? window.location.origin + '/'
-        : Linking.createURL('/');
+      // For web, use the current origin
+      // For mobile, use deep linking
+      let redirectUrl: string;
+      
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        // Use the full origin (includes protocol and host)
+        redirectUrl = window.location.origin + '/';
+        console.log('Web redirect URL:', redirectUrl);
+      } else {
+        redirectUrl = Linking.createURL('/');
+        console.log('Mobile redirect URL:', redirectUrl);
+      }
       
       const authUrl = `https://auth.emergentagent.com/?redirect=${encodeURIComponent(redirectUrl)}`;
+      console.log('Auth URL:', authUrl);
       
       if (Platform.OS === 'web') {
+        // For web, redirect to auth page
         window.location.href = authUrl;
       } else {
+        // For mobile, use WebBrowser
         const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
+        console.log('WebBrowser result:', result);
         
         if (result.type === 'success' && result.url) {
-          const url = result.url;
-          let sessionId: string | null = null;
-          
-          // Parse session_id from hash or query
-          if (url.includes('#session_id=')) {
-            sessionId = url.split('#session_id=')[1]?.split('&')[0];
-          } else if (url.includes('?session_id=')) {
-            sessionId = url.split('?session_id=')[1]?.split('&')[0];
-          }
+          const sessionId = extractSessionId(result.url);
+          console.log('Extracted session_id from mobile result:', sessionId ? 'found' : 'not found');
           
           if (sessionId) {
             await exchangeSession(sessionId);
