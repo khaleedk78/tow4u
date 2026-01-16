@@ -111,20 +111,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const exchangeSession = async (sessionId: string) => {
     try {
-      console.log('Exchanging session:', sessionId.substring(0, 20) + '...');
+      console.log('=== Exchanging session ===');
+      console.log('Session ID (first 20 chars):', sessionId.substring(0, 20) + '...');
+      
       const response = await api.post('/auth/session', { session_id: sessionId });
+      console.log('Session exchange response received');
+      
       const { user: userData, session_token } = response.data;
+      console.log('Got session_token:', session_token ? 'yes (length: ' + session_token.length + ')' : 'no');
+      console.log('Got user data:', userData?.email);
       
       // Store in AsyncStorage (localStorage on web)
       await AsyncStorage.setItem('session_token', session_token);
+      console.log('Token saved to AsyncStorage');
+      
+      // Verify it was saved
+      const savedToken = await AsyncStorage.getItem('session_token');
+      console.log('Token verification:', savedToken === session_token ? 'MATCH' : 'MISMATCH');
       
       // Also store in a cookie for web as backup
       if (Platform.OS === 'web' && typeof document !== 'undefined') {
         document.cookie = `tow4u_token=${session_token}; path=/; max-age=${7*24*60*60}; SameSite=Lax`;
+        console.log('Token also saved to cookie');
       }
       
       setUser(userData);
-      console.log('Session exchanged successfully for:', userData.email);
+      console.log('User state set successfully');
+      console.log('=== Session exchange complete ===');
     } catch (error) {
       console.error('Session exchange failed:', error);
       throw error;
