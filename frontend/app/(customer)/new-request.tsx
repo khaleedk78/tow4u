@@ -191,16 +191,23 @@ export default function NewRequestScreen() {
   };
 
   const handleSubmit = async () => {
-    console.log('Submit pressed, coords:', pickupCoords);
+    console.log('Submit pressed');
+    console.log('Coords:', pickupCoords);
+    console.log('Service type:', serviceType);
     
-    // Validate pickup coordinates
-    if (!pickupCoords.lat || !pickupCoords.lng || isNaN(pickupCoords.lat) || isNaN(pickupCoords.lng)) {
-      Alert.alert('Error', 'Please wait for your location to be detected or enter it manually.');
+    // Validate we have coordinates
+    if (!pickupCoords.lat || !pickupCoords.lng) {
+      Alert.alert('Error', 'Location not available. Please try getting your location again.');
       return;
     }
 
     if (requiresDestination && !destinationCoords) {
       Alert.alert('Error', 'Please enter a destination for tow service.');
+      return;
+    }
+
+    if (!serviceType) {
+      Alert.alert('Error', 'Service type is required. Please go back and select a service.');
       return;
     }
 
@@ -211,20 +218,20 @@ export default function NewRequestScreen() {
         pickup_location: {
           lat: pickupCoords.lat,
           lng: pickupCoords.lng,
-          address: pickupAddress || 'Location set',
+          address: pickupAddress || 'Winnipeg, MB',
         },
         destination_location: destinationCoords ? {
           lat: destinationCoords.lat,
           lng: destinationCoords.lng,
-          address: destinationAddress || 'Destination set',
+          address: destinationAddress || 'Destination',
         } : null,
         notes: notes || null,
         photos: photos,
       };
 
-      console.log('Submitting request:', requestData);
+      console.log('Submitting request:', JSON.stringify(requestData));
       const response = await api.post('/requests', requestData);
-      console.log('Request submitted:', response.data);
+      console.log('Request submitted successfully:', response.data);
       
       Alert.alert(
         'Request Submitted!',
@@ -242,10 +249,8 @@ export default function NewRequestScreen() {
     } catch (error: any) {
       console.error('Submit error:', error);
       console.error('Error response:', error.response?.data);
-      Alert.alert(
-        'Error',
-        error.response?.data?.detail || 'Failed to submit request. Please try again.'
-      );
+      const errorMessage = error.response?.data?.detail || 'Failed to submit request. Please try again.';
+      Alert.alert('Error', errorMessage);
     } finally {
       setSubmitting(false);
     }
