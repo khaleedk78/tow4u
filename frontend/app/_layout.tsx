@@ -41,9 +41,11 @@ const styles = StyleSheet.create({
   webContainer: {
     flex: 1,
     backgroundColor: '#1a1a2e',
-    alignItems: 'flex-start',
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-start',
     paddingLeft: 40,
+    paddingVertical: 20,
     minHeight: '100vh',
   },
   phoneFrame: {
