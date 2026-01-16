@@ -371,11 +371,15 @@ export default function NewRequestScreen() {
 
         <View style={styles.footer}>
           <Pressable
-            style={[
+            style={({ pressed }) => [
               styles.submitButton, 
-              submitting && styles.submitButtonDisabled
+              submitting && styles.submitButtonDisabled,
+              pressed && styles.submitButtonPressed
             ]}
-            onPress={handleSubmit}
+            onPress={() => {
+              console.log('Submit button pressed!');
+              handleSubmit();
+            }}
             disabled={submitting}
           >
             {submitting ? (
