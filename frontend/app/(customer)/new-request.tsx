@@ -550,9 +550,15 @@ const styles = StyleSheet.create({
     height: SIZES.buttonHeight,
     borderRadius: SIZES.radius,
     gap: 8,
+    cursor: 'pointer',
   },
   submitButtonDisabled: {
     opacity: 0.6,
+    cursor: 'not-allowed',
+  },
+  submitButtonPressed: {
+    opacity: 0.8,
+    transform: [{ scale: 0.98 }],
   },
   submitButtonText: {
     fontSize: SIZES.body1,
