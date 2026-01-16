@@ -46,6 +46,8 @@ export default function DriverRequestsScreen() {
   const [eta, setEta] = useState('');
   const [quoteNotes, setQuoteNotes] = useState('');
   const [submittingQuote, setSubmittingQuote] = useState(false);
+  const [photoViewerVisible, setPhotoViewerVisible] = useState(false);
+  const [selectedPhoto, setSelectedPhoto] = useState<string | null>(null);
 
   useEffect(() => {
     fetchRequests();
