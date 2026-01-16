@@ -1,26 +1,85 @@
 import React from 'react';
-import { Tabs } from 'expo-router';
+import { View, TouchableOpacity, Text, StyleSheet, Platform } from 'react-native';
+import { Tabs, usePathname } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { COLORS } from '@/src/constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+const TAB_ITEMS = [
+  { name: 'home', title: 'Home', icon: 'home' },
+  { name: 'requests', title: 'Requests', icon: 'list' },
+  { name: 'profile', title: 'Profile', icon: 'person' },
+];
+
+function LeftSidebar() {
+  const pathname = usePathname();
+  const insets = useSafeAreaInsets();
+  
+  return (
+    <View style={[styles.sidebar, { paddingTop: insets.top + 20 }]}>
+      {TAB_ITEMS.map((item) => {
+        const isActive = pathname.includes(`/${item.name}`);
+        return (
+          <TouchableOpacity
+            key={item.name}
+            style={[styles.sidebarItem, isActive && styles.sidebarItemActive]}
+            // Navigation is handled by Tabs component
+          >
+            <Ionicons 
+              name={item.icon as any} 
+              size={22} 
+              color={isActive ? COLORS.primary : COLORS.textSecondary} 
+            />
+            <Text style={[styles.sidebarLabel, isActive && styles.sidebarLabelActive]}>
+              {item.title}
+            </Text>
+          </TouchableOpacity>
+        );
+      })}
+    </View>
+  );
+}
 
 export default function CustomerLayout() {
+  // On web, we could show a left sidebar, but for simplicity and 
+  // compatibility with Expo Router Tabs, we'll use tabBarPosition
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: COLORS.primary,
         tabBarInactiveTintColor: COLORS.textSecondary,
-        tabBarStyle: {
+        // Move tab bar to the left on web
+        tabBarPosition: Platform.OS === 'web' ? 'left' : 'bottom',
+        tabBarStyle: Platform.OS === 'web' ? {
+          backgroundColor: COLORS.surface,
+          borderRightWidth: 1,
+          borderRightColor: COLORS.border,
+          width: 80,
+          paddingTop: 20,
+          paddingBottom: 20,
+        } : {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
           paddingBottom: 8,
           paddingTop: 8,
           height: 64,
         },
-        tabBarLabelStyle: {
+        tabBarLabelStyle: Platform.OS === 'web' ? {
+          fontSize: 10,
+          fontWeight: '500',
+          marginTop: 4,
+        } : {
           fontSize: 12,
           fontWeight: '500',
         },
+        tabBarIconStyle: Platform.OS === 'web' ? {
+          marginBottom: 0,
+        } : {},
+        tabBarItemStyle: Platform.OS === 'web' ? {
+          paddingVertical: 12,
+          height: 70,
+        } : {},
       }}
     >
       <Tabs.Screen
@@ -35,7 +94,7 @@ export default function CustomerLayout() {
       <Tabs.Screen
         name="requests"
         options={{
-          title: 'My Requests',
+          title: 'Requests',
           tabBarIcon: ({ color, size }) => (
             <Ionicons name="list" size={size} color={color} />
           ),
@@ -82,3 +141,33 @@ export default function CustomerLayout() {
     </Tabs>
   );
 }
+
+const styles = StyleSheet.create({
+  sidebar: {
+    width: 80,
+    backgroundColor: COLORS.surface,
+    borderRightWidth: 1,
+    borderRightColor: COLORS.border,
+    paddingHorizontal: 8,
+  },
+  sidebarItem: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 16,
+    borderRadius: 12,
+    marginBottom: 8,
+  },
+  sidebarItemActive: {
+    backgroundColor: COLORS.primary + '15',
+  },
+  sidebarLabel: {
+    fontSize: 10,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+    fontWeight: '500',
+  },
+  sidebarLabelActive: {
+    color: COLORS.primary,
+    fontWeight: '600',
+  },
+});
