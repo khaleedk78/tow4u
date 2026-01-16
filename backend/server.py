@@ -97,12 +97,6 @@ class EmergencySOS(BaseModel):
     lng: float
     message: Optional[str] = None
     vehicle_id: Optional[str] = None
-            result[key] = serialize_doc(value)
-        elif isinstance(value, list):
-            result[key] = [serialize_doc(v) if isinstance(v, dict) else (v.isoformat() if isinstance(v, datetime) else v) for v in value]
-        else:
-            result[key] = value
-    return result
 
 # ============ ENUMS ============
 class UserRole(str, Enum):
