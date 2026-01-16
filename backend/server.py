@@ -1974,7 +1974,7 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
 
 ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'tow4u_admin_2024')  # Change this in production!
 
-@app.get("/admin")
+@api_router.get("/admin", response_class=HTMLResponse)
 async def serve_admin_dashboard():
     """Serve the admin dashboard HTML"""
     html_path = ROOT_DIR / 'admin_dashboard.html'
