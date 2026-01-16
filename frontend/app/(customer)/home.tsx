@@ -45,9 +45,17 @@ export default function CustomerHomeScreen() {
       }
 
       console.log('[Location] Getting current position...');
-      const loc = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
+      
+      // Use a timeout and lower accuracy for faster response
+      const loc = await Promise.race([
+        Location.getCurrentPositionAsync({
+          accuracy: Location.Accuracy.Low, // Lower accuracy for faster response
+        }),
+        new Promise<never>((_, reject) => 
+          setTimeout(() => reject(new Error('Location timeout')), 10000)
+        ),
+      ]);
+      
       console.log('[Location] Got position:', loc.coords.latitude, loc.coords.longitude);
       setLocation(loc);
 
@@ -61,19 +69,34 @@ export default function CustomerHomeScreen() {
           const formattedAddress = `${addr.street || ''} ${addr.city || ''}, ${addr.region || ''}`.trim();
           setAddress(formattedAddress || 'Location detected');
           console.log('[Location] Address:', formattedAddress);
+        } else {
+          setAddress('Location detected');
         }
       } catch (geocodeError) {
         console.log('[Location] Geocode error, using coordinates');
-        setAddress('Location detected');
+        setAddress(`${loc.coords.latitude.toFixed(4)}, ${loc.coords.longitude.toFixed(4)}`);
       }
 
       // Check service area
       await checkServiceArea(loc.coords.latitude, loc.coords.longitude);
-    } catch (error) {
-      console.error('[Location] Error:', error);
-      // Fallback to Winnipeg
+    } catch (error: any) {
+      console.error('[Location] Error:', error?.message || error);
+      // Fallback to Winnipeg center
       setAddress('Winnipeg, MB (Default)');
       setIsInServiceArea(true);
+      // Set default Winnipeg coordinates
+      setLocation({
+        coords: {
+          latitude: 49.8951,
+          longitude: -97.1384,
+          altitude: null,
+          accuracy: null,
+          altitudeAccuracy: null,
+          heading: null,
+          speed: null,
+        },
+        timestamp: Date.now(),
+      } as Location.LocationObject);
     } finally {
       setLoading(false);
     }
