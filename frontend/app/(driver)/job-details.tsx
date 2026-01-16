@@ -8,7 +8,6 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
-  Platform,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -36,14 +35,13 @@ export default function DriverJobDetailsScreen() {
     };
   }, [jobId]);
 
-  // Start location tracking when job is in progress
+  // Start location tracking when job is active
   useEffect(() => {
     if (job?.status === 'in_progress' || job?.status === 'accepted') {
       startLocationTracking();
     } else {
       stopLocationTracking();
     }
-    
     return () => stopLocationTracking();
   }, [job?.status]);
 
@@ -60,10 +58,7 @@ export default function DriverJobDetailsScreen() {
       setTrackingLocation(true);
       console.log('[Location Tracking] Started for job:', jobId);
       
-      // Send location immediately
       sendLocationUpdate();
-      
-      // Then send every 10 seconds
       locationIntervalRef.current = setInterval(sendLocationUpdate, 10000);
     } catch (error) {
       console.error('Failed to start location tracking:', error);
@@ -76,16 +71,13 @@ export default function DriverJobDetailsScreen() {
       locationIntervalRef.current = null;
     }
     setTrackingLocation(false);
-    console.log('[Location Tracking] Stopped');
   };
 
   const sendLocationUpdate = async () => {
     try {
       const location = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.High,
+        accuracy: Location.Accuracy.Balanced,
       });
-      
-      console.log('[Location] Sending update:', location.coords.latitude, location.coords.longitude);
       
       await api.put(`/jobs/${jobId}/location`, {
         lat: location.coords.latitude,
@@ -95,19 +87,6 @@ export default function DriverJobDetailsScreen() {
       console.error('Failed to send location update:', error);
     }
   };
-
-export default function DriverJobDetailsScreen() {
-  const router = useRouter();
-  const { jobId } = useLocalSearchParams();
-  const [job, setJob] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [processing, setProcessing] = useState(false);
-
-  useEffect(() => {
-    fetchJobDetails();
-    const interval = setInterval(fetchJobDetails, 10000);
-    return () => clearInterval(interval);
-  }, [jobId]);
 
   const fetchJobDetails = async () => {
     try {
@@ -207,11 +186,10 @@ export default function DriverJobDetailsScreen() {
             {job.request ? getServiceLabel(job.request.service_type) : 'Service'}
           </Text>
           
-          {/* Location tracking indicator */}
           {trackingLocation && (
             <View style={styles.trackingIndicator}>
               <View style={styles.trackingDot} />
-              <Text style={styles.trackingText}>Sharing your location with customer</Text>
+              <Text style={styles.trackingText}>Sharing location with customer</Text>
             </View>
           )}
         </View>
