@@ -23,6 +23,7 @@ import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
 export default function DriverHomeScreen() {
   const router = useRouter();
   const { user } = useAuth();
+  const { notifications } = useNotifications();
   const [company, setCompany] = useState<any>(null);
   const [earnings, setEarnings] = useState<any>(null);
   const [recentJobs, setRecentJobs] = useState<any[]>([]);
@@ -33,6 +34,18 @@ export default function DriverHomeScreen() {
   
   // Animation for live indicator
   const pulseAnim = useRef(new Animated.Value(1)).current;
+
+  // Listen to notifications for real-time updates
+  useEffect(() => {
+    if (notifications.length > 0) {
+      const lastNotif = notifications[0];
+      // Refresh dashboard when job-related events occur
+      if (['quote_accepted', 'job_completed'].includes(lastNotif.type)) {
+        console.log('[Dashboard] Auto-refreshing due to:', lastNotif.type);
+        fetchData(true);
+      }
+    }
+  }, [notifications]);
 
   useEffect(() => {
     fetchData();
