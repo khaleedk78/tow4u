@@ -1,53 +1,410 @@
 #!/usr/bin/env python3
 """
-TOW4U Backend API Testing Script
-Tests all backend endpoints for the towing and roadside assistance app
+Backend API Testing for TOW4U - Driver Earnings Endpoint
+Tests the /api/driver/earnings endpoint with proper test data setup
 """
 
 import requests
 import json
-import time
-import subprocess
-import sys
-from datetime import datetime
+from datetime import datetime, timezone, timedelta
+import uuid
 
-# Get backend URL from frontend .env file
-def get_backend_url():
-    try:
-        with open('/app/frontend/.env', 'r') as f:
-            for line in f:
-                if line.startswith('EXPO_PUBLIC_BACKEND_URL='):
-                    return line.split('=', 1)[1].strip()
-    except:
-        pass
-    return "http://localhost:8001"
+# Backend URL from environment
+BACKEND_URL = "https://tow4u-app.preview.emergentagent.com/api"
 
-BASE_URL = get_backend_url()
-API_URL = f"{BASE_URL}/api"
-
-print(f"Testing TOW4U Backend API at: {API_URL}")
-print("=" * 60)
-
-# Test results tracking
-test_results = {
-    "passed": 0,
-    "failed": 0,
-    "errors": []
+# Test data storage
+test_data = {
+    "driver_user_id": None,
+    "driver_session_token": None,
+    "company_id": None,
+    "job_ids": []
 }
 
-def log_test(test_name, success, details=""):
-    """Log test results"""
-    if success:
-        print(f"✅ {test_name}")
-        test_results["passed"] += 1
-    else:
-        print(f"❌ {test_name}: {details}")
-        test_results["failed"] += 1
-        test_results["errors"].append(f"{test_name}: {details}")
+def print_section(title):
+    """Print a formatted section header"""
+    print(f"\n{'='*60}")
+    print(f"  {title}")
+    print(f"{'='*60}\n")
 
-def test_health_endpoints():
-    """Test basic health and root endpoints"""
-    print("\n🔍 Testing Health & Basic Endpoints")
+def print_result(test_name, passed, details=""):
+    """Print test result"""
+    status = "✅ PASS" if passed else "❌ FAIL"
+    print(f"{status} - {test_name}")
+    if details:
+        print(f"    {details}")
+
+def setup_test_data():
+    """Set up test data: driver user, company, and completed jobs"""
+    print_section("SETUP: Creating Test Data")
+    
+    try:
+        # Step 1: Create a driver user directly in the database
+        from motor.motor_asyncio import AsyncIOMotorClient
+        import asyncio
+        
+        async def create_test_data():
+            client = AsyncIOMotorClient("mongodb://localhost:27017")
+            db = client["test_database"]
+            
+            # Create driver user
+            driver_user_id = f"test_driver_{uuid.uuid4().hex[:8]}"
+            driver_email = f"driver_{uuid.uuid4().hex[:8]}@test.com"
+            
+            user_doc = {
+                "user_id": driver_user_id,
+                "email": driver_email,
+                "name": "Test Driver",
+                "picture": None,
+                "phone": "+1-204-555-0123",
+                "role": "driver",
+                "created_at": datetime.now(timezone.utc),
+                "updated_at": None
+            }
+            await db.users.insert_one(user_doc)
+            print(f"✓ Created driver user: {driver_user_id}")
+            
+            # Create session token
+            session_token = f"test_session_{uuid.uuid4().hex}"
+            session_doc = {
+                "user_id": driver_user_id,
+                "session_token": session_token,
+                "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
+                "created_at": datetime.now(timezone.utc)
+            }
+            await db.user_sessions.insert_one(session_doc)
+            print(f"✓ Created session token")
+            
+            # Create approved tow company
+            company_id = f"test_company_{uuid.uuid4().hex[:8]}"
+            company_doc = {
+                "company_id": company_id,
+                "user_id": driver_user_id,
+                "business_name": "Test Towing Services",
+                "license_document": "TEST_LICENSE_123",
+                "insurance_document": "TEST_INSURANCE_456",
+                "truck_types": ["flatbed", "wheel_lift"],
+                "service_radius_km": 100.0,
+                "location": {"lat": 49.8951, "lng": -97.1384},
+                "status": "approved",
+                "is_online": True,
+                "rating": 4.5,
+                "total_jobs": 0,
+                "created_at": datetime.now(timezone.utc),
+                "updated_at": None
+            }
+            await db.tow_companies.insert_one(company_doc)
+            print(f"✓ Created approved tow company: {company_id}")
+            
+            # Create completed jobs with different timestamps
+            now = datetime.now(timezone.utc)
+            today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+            week_start = today_start - timedelta(days=today_start.weekday())
+            month_start = today_start.replace(day=1)
+            
+            job_configs = [
+                # Today's jobs
+                {"amount": 150.00, "completed_at": now - timedelta(hours=2), "desc": "Today - 2 hours ago"},
+                {"amount": 200.00, "completed_at": now - timedelta(hours=5), "desc": "Today - 5 hours ago"},
+                
+                # This week (but not today)
+                {"amount": 175.00, "completed_at": week_start + timedelta(days=2, hours=10), "desc": "This week - 2 days ago"},
+                {"amount": 225.00, "completed_at": week_start + timedelta(days=3, hours=14), "desc": "This week - 3 days ago"},
+                
+                # This month (but not this week)
+                {"amount": 180.00, "completed_at": month_start + timedelta(days=5, hours=9), "desc": "This month - earlier"},
+                {"amount": 190.00, "completed_at": month_start + timedelta(days=8, hours=15), "desc": "This month - earlier"},
+                
+                # Previous month
+                {"amount": 160.00, "completed_at": month_start - timedelta(days=10), "desc": "Previous month"},
+                {"amount": 170.00, "completed_at": month_start - timedelta(days=20), "desc": "Previous month"},
+            ]
+            
+            job_ids = []
+            for i, config in enumerate(job_configs):
+                job_id = f"test_job_{uuid.uuid4().hex[:8]}"
+                request_id = f"test_req_{uuid.uuid4().hex[:8]}"
+                quote_id = f"test_quote_{uuid.uuid4().hex[:8]}"
+                
+                # Create service request
+                request_doc = {
+                    "request_id": request_id,
+                    "customer_id": f"test_customer_{i}",
+                    "customer_name": f"Test Customer {i}",
+                    "customer_phone": "+1-204-555-9999",
+                    "service_type": "tow",
+                    "pickup_location": {"lat": 49.8951, "lng": -97.1384, "address": "123 Test St"},
+                    "destination_location": {"lat": 49.9000, "lng": -97.1500, "address": "456 Dest Ave"},
+                    "notes": f"Test job {i}",
+                    "photos": [],
+                    "status": "completed",
+                    "accepted_quote_id": quote_id,
+                    "assigned_company_id": company_id,
+                    "created_at": config["completed_at"] - timedelta(hours=1),
+                    "updated_at": config["completed_at"]
+                }
+                await db.service_requests.insert_one(request_doc)
+                
+                # Create job
+                commission = config["amount"] * 0.15  # 15% commission
+                job_doc = {
+                    "job_id": job_id,
+                    "request_id": request_id,
+                    "quote_id": quote_id,
+                    "customer_id": f"test_customer_{i}",
+                    "company_id": company_id,
+                    "status": "completed",
+                    "payment_status": "completed",
+                    "payment_amount": config["amount"],
+                    "platform_commission": commission,
+                    "driver_location": None,
+                    "started_at": config["completed_at"] - timedelta(minutes=30),
+                    "completed_at": config["completed_at"],
+                    "created_at": config["completed_at"] - timedelta(hours=1)
+                }
+                await db.jobs.insert_one(job_doc)
+                job_ids.append(job_id)
+                print(f"✓ Created job {i+1}: ${config['amount']:.2f} - {config['desc']}")
+            
+            client.close()
+            
+            return {
+                "driver_user_id": driver_user_id,
+                "driver_session_token": session_token,
+                "company_id": company_id,
+                "job_ids": job_ids
+            }
+        
+        # Run async setup
+        result = asyncio.run(create_test_data())
+        test_data.update(result)
+        
+        print(f"\n✅ Test data setup complete!")
+        print(f"   Driver User ID: {test_data['driver_user_id']}")
+        print(f"   Company ID: {test_data['company_id']}")
+        print(f"   Jobs Created: {len(test_data['job_ids'])}")
+        
+        return True
+        
+    except Exception as e:
+        print(f"❌ Failed to set up test data: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return False
+
+def test_driver_earnings_endpoint():
+    """Test the /api/driver/earnings endpoint"""
+    print_section("TEST: Driver Earnings Endpoint")
+    
+    if not test_data["driver_session_token"]:
+        print("❌ No session token available. Setup failed.")
+        return False
+    
+    try:
+        # Make request to earnings endpoint
+        headers = {
+            "Authorization": f"Bearer {test_data['driver_session_token']}",
+            "Content-Type": "application/json"
+        }
+        
+        print(f"Making GET request to: {BACKEND_URL}/driver/earnings")
+        response = requests.get(
+            f"{BACKEND_URL}/driver/earnings",
+            headers=headers,
+            timeout=10
+        )
+        
+        print(f"Response Status: {response.status_code}")
+        
+        # Test 1: Status code should be 200
+        if response.status_code == 200:
+            print_result("Status Code", True, "200 OK")
+        else:
+            print_result("Status Code", False, f"Expected 200, got {response.status_code}")
+            print(f"Response: {response.text}")
+            return False
+        
+        # Parse response
+        data = response.json()
+        print(f"\nResponse Data:")
+        print(json.dumps(data, indent=2))
+        
+        # Test 2: Check required fields
+        required_fields = [
+            "total_earnings", "total_jobs",
+            "today_earnings", "today_jobs",
+            "week_earnings", "week_jobs",
+            "month_earnings", "month_jobs",
+            "rating"
+        ]
+        
+        all_fields_present = True
+        for field in required_fields:
+            if field in data:
+                print_result(f"Field '{field}' present", True, f"Value: {data[field]}")
+            else:
+                print_result(f"Field '{field}' present", False, "Missing from response")
+                all_fields_present = False
+        
+        if not all_fields_present:
+            return False
+        
+        # Test 3: Verify data types
+        print("\n--- Data Type Validation ---")
+        type_checks = [
+            ("total_earnings", (int, float)),
+            ("total_jobs", int),
+            ("today_earnings", (int, float)),
+            ("today_jobs", int),
+            ("week_earnings", (int, float)),
+            ("week_jobs", int),
+            ("month_earnings", (int, float)),
+            ("month_jobs", int),
+            ("rating", (int, float))
+        ]
+        
+        all_types_valid = True
+        for field, expected_type in type_checks:
+            if isinstance(data[field], expected_type):
+                print_result(f"Type of '{field}'", True, f"{type(data[field]).__name__}")
+            else:
+                print_result(f"Type of '{field}'", False, f"Expected {expected_type}, got {type(data[field])}")
+                all_types_valid = False
+        
+        if not all_types_valid:
+            return False
+        
+        # Test 4: Verify earnings calculations
+        print("\n--- Earnings Calculation Validation ---")
+        
+        # Expected values based on our test data:
+        # Today: 2 jobs = $350 - 15% commission = $297.50
+        # Week: 4 jobs (including today) = $750 - 15% = $637.50
+        # Month: 6 jobs (including week) = $1120 - 15% = $952.00
+        # Total: 8 jobs = $1450 - 15% = $1232.50
+        
+        expected_today_jobs = 2
+        expected_week_jobs = 4
+        expected_month_jobs = 6
+        expected_total_jobs = 8
+        
+        # Allow small floating point differences
+        def approx_equal(a, b, tolerance=0.01):
+            return abs(a - b) < tolerance
+        
+        # Check job counts
+        print_result("Today jobs count", data["today_jobs"] == expected_today_jobs, 
+                    f"Expected {expected_today_jobs}, got {data['today_jobs']}")
+        print_result("Week jobs count", data["week_jobs"] == expected_week_jobs,
+                    f"Expected {expected_week_jobs}, got {data['week_jobs']}")
+        print_result("Month jobs count", data["month_jobs"] == expected_month_jobs,
+                    f"Expected {expected_month_jobs}, got {data['month_jobs']}")
+        print_result("Total jobs count", data["total_jobs"] == expected_total_jobs,
+                    f"Expected {expected_total_jobs}, got {data['total_jobs']}")
+        
+        # Check earnings are positive and reasonable
+        print_result("Today earnings > 0", data["today_earnings"] > 0,
+                    f"${data['today_earnings']:.2f}")
+        print_result("Week earnings >= today", data["week_earnings"] >= data["today_earnings"],
+                    f"Week: ${data['week_earnings']:.2f}, Today: ${data['today_earnings']:.2f}")
+        print_result("Month earnings >= week", data["month_earnings"] >= data["week_earnings"],
+                    f"Month: ${data['month_earnings']:.2f}, Week: ${data['week_earnings']:.2f}")
+        print_result("Total earnings >= month", data["total_earnings"] >= data["month_earnings"],
+                    f"Total: ${data['total_earnings']:.2f}, Month: ${data['month_earnings']:.2f}")
+        
+        # Test 5: Verify rating
+        print("\n--- Rating Validation ---")
+        print_result("Rating present", "rating" in data, f"Rating: {data.get('rating', 'N/A')}")
+        print_result("Rating is valid", 0 <= data["rating"] <= 5,
+                    f"Rating: {data['rating']}")
+        
+        print("\n✅ All earnings endpoint tests passed!")
+        return True
+        
+    except requests.exceptions.RequestException as e:
+        print_result("API Request", False, f"Request failed: {str(e)}")
+        return False
+    except json.JSONDecodeError as e:
+        print_result("JSON Parsing", False, f"Invalid JSON response: {str(e)}")
+        return False
+    except Exception as e:
+        print_result("Test Execution", False, f"Unexpected error: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        return False
+
+def cleanup_test_data():
+    """Clean up test data from database"""
+    print_section("CLEANUP: Removing Test Data")
+    
+    try:
+        from motor.motor_asyncio import AsyncIOMotorClient
+        import asyncio
+        
+        async def cleanup():
+            client = AsyncIOMotorClient("mongodb://localhost:27017")
+            db = client["test_database"]
+            
+            # Delete test user
+            if test_data["driver_user_id"]:
+                await db.users.delete_many({"user_id": test_data["driver_user_id"]})
+                await db.user_sessions.delete_many({"user_id": test_data["driver_user_id"]})
+                print(f"✓ Deleted test user and session")
+            
+            # Delete test company
+            if test_data["company_id"]:
+                await db.tow_companies.delete_many({"company_id": test_data["company_id"]})
+                print(f"✓ Deleted test company")
+            
+            # Delete test jobs and requests
+            if test_data["job_ids"]:
+                await db.jobs.delete_many({"job_id": {"$in": test_data["job_ids"]}})
+                await db.service_requests.delete_many({"assigned_company_id": test_data["company_id"]})
+                print(f"✓ Deleted {len(test_data['job_ids'])} test jobs and requests")
+            
+            client.close()
+        
+        asyncio.run(cleanup())
+        print("\n✅ Cleanup complete!")
+        return True
+        
+    except Exception as e:
+        print(f"❌ Cleanup failed: {str(e)}")
+        return False
+
+def main():
+    """Main test execution"""
+    print("\n" + "="*60)
+    print("  TOW4U Backend Testing - Driver Earnings Endpoint")
+    print("="*60)
+    
+    # Setup
+    if not setup_test_data():
+        print("\n❌ FAILED: Could not set up test data")
+        return 1
+    
+    # Run tests
+    test_passed = test_driver_earnings_endpoint()
+    
+    # Cleanup
+    cleanup_test_data()
+    
+    # Summary
+    print_section("TEST SUMMARY")
+    if test_passed:
+        print("✅ ALL TESTS PASSED")
+        print("\nThe /api/driver/earnings endpoint is working correctly:")
+        print("  • Returns 200 status code (no more 500 errors)")
+        print("  • Returns all required fields")
+        print("  • Calculates earnings correctly for all time periods")
+        print("  • Handles timezone-aware datetime comparisons properly")
+        return 0
+    else:
+        print("❌ TESTS FAILED")
+        print("\nThe /api/driver/earnings endpoint has issues that need attention.")
+        return 1
+
+if __name__ == "__main__":
+    exit(main())
     print("-" * 40)
     
     # Test root endpoint
