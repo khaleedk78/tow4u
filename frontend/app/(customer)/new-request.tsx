@@ -1,0 +1,447 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  SafeAreaView,
+  TextInput,
+  Alert,
+  ActivityIndicator,
+  Image,
+  Platform,
+  KeyboardAvoidingView,
+} from 'react-native';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
+import { api } from '../../src/services/api';
+import { COLORS, SIZES, SERVICE_TYPES } from '../../src/constants/theme';
+
+export default function NewRequestScreen() {
+  const router = useRouter();
+  const params = useLocalSearchParams();
+  const { serviceType, lat, lng, address } = params as {
+    serviceType: string;
+    lat: string;
+    lng: string;
+    address: string;
+  };
+
+  const [notes, setNotes] = useState('');
+  const [photos, setPhotos] = useState<string[]>([]);
+  const [pickupAddress, setPickupAddress] = useState(address || '');
+  const [pickupCoords, setPickupCoords] = useState({
+    lat: parseFloat(lat) || 0,
+    lng: parseFloat(lng) || 0,
+  });
+  const [destinationAddress, setDestinationAddress] = useState('');
+  const [destinationCoords, setDestinationCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const serviceName = SERVICE_TYPES.find((s) => s.id === serviceType)?.label || serviceType;
+  const requiresDestination = serviceType === 'tow';
+
+  const pickImage = async () => {
+    if (photos.length >= 3) {
+      Alert.alert('Limit Reached', 'You can only upload up to 3 photos.');
+      return;
+    }
+
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission needed', 'Please grant photo library access.');
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.5,
+      base64: true,
+    });
+
+    if (!result.canceled && result.assets[0].base64) {
+      setPhotos([...photos, `data:image/jpeg;base64,${result.assets[0].base64}`]);
+    }
+  };
+
+  const takePhoto = async () => {
+    if (photos.length >= 3) {
+      Alert.alert('Limit Reached', 'You can only upload up to 3 photos.');
+      return;
+    }
+
+    const { status } = await ImagePicker.requestCameraPermissionsAsync();
+    if (status !== 'granted') {
+      Alert.alert('Permission needed', 'Please grant camera access.');
+      return;
+    }
+
+    const result = await ImagePicker.launchCameraAsync({
+      allowsEditing: true,
+      aspect: [4, 3],
+      quality: 0.5,
+      base64: true,
+    });
+
+    if (!result.canceled && result.assets[0].base64) {
+      setPhotos([...photos, `data:image/jpeg;base64,${result.assets[0].base64}`]);
+    }
+  };
+
+  const removePhoto = (index: number) => {
+    setPhotos(photos.filter((_, i) => i !== index));
+  };
+
+  const handleSubmit = async () => {
+    if (!pickupCoords.lat || !pickupCoords.lng) {
+      Alert.alert('Error', 'Please confirm your pickup location.');
+      return;
+    }
+
+    if (requiresDestination && !destinationCoords) {
+      Alert.alert('Error', 'Please enter a destination for tow service.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const requestData = {
+        service_type: serviceType,
+        pickup_location: {
+          lat: pickupCoords.lat,
+          lng: pickupCoords.lng,
+          address: pickupAddress,
+        },
+        destination_location: destinationCoords ? {
+          lat: destinationCoords.lat,
+          lng: destinationCoords.lng,
+          address: destinationAddress,
+        } : null,
+        notes: notes || null,
+        photos: photos,
+      };
+
+      const response = await api.post('/requests', requestData);
+      
+      Alert.alert(
+        'Request Submitted!',
+        'Your request has been sent to nearby tow companies. You will receive quotes shortly.',
+        [
+          {
+            text: 'View Request',
+            onPress: () => router.replace({
+              pathname: '/(customer)/request-details',
+              params: { requestId: response.data.request_id },
+            }),
+          },
+        ]
+      );
+    } catch (error: any) {
+      console.error('Submit error:', error);
+      Alert.alert(
+        'Error',
+        error.response?.data?.detail || 'Failed to submit request. Please try again.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1 }}
+      >
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+            <Ionicons name="arrow-back" size={24} color={COLORS.text} />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>New Request</Text>
+          <View style={{ width: 40 }} />
+        </View>
+
+        <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+          <View style={styles.serviceCard}>
+            <Ionicons name="construct" size={24} color={COLORS.primary} />
+            <View style={styles.serviceInfo}>
+              <Text style={styles.serviceLabel}>Service Type</Text>
+              <Text style={styles.serviceName}>{serviceName}</Text>
+            </View>
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Pickup Location</Text>
+            <View style={styles.locationCard}>
+              <Ionicons name="location" size={20} color={COLORS.primary} />
+              <Text style={styles.locationText} numberOfLines={2}>
+                {pickupAddress || 'Current location'}
+              </Text>
+            </View>
+          </View>
+
+          {requiresDestination && (
+            <View style={styles.section}>
+              <Text style={styles.sectionTitle}>Destination *</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="Enter destination address"
+                placeholderTextColor={COLORS.textLight}
+                value={destinationAddress}
+                onChangeText={setDestinationAddress}
+              />
+              <TouchableOpacity
+                style={styles.setLocationButton}
+                onPress={async () => {
+                  // For MVP, we'll use a simple geocoding approach
+                  // In production, integrate Google Places API
+                  if (destinationAddress) {
+                    // Simulate setting coords (in production, use geocoding)
+                    setDestinationCoords({ lat: 49.8951, lng: -97.1384 });
+                    Alert.alert('Location Set', 'Destination has been set.');
+                  }
+                }}
+              >
+                <Text style={styles.setLocationText}>Confirm Destination</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Additional Notes</Text>
+            <TextInput
+              style={[styles.input, styles.textArea]}
+              placeholder="Describe your situation (optional)"
+              placeholderTextColor={COLORS.textLight}
+              value={notes}
+              onChangeText={setNotes}
+              multiline
+              numberOfLines={4}
+              textAlignVertical="top"
+            />
+          </View>
+
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Photos (Optional)</Text>
+            <Text style={styles.sectionSubtitle}>
+              Add photos of your vehicle or situation
+            </Text>
+            
+            <View style={styles.photosContainer}>
+              {photos.map((photo, index) => (
+                <View key={index} style={styles.photoWrapper}>
+                  <Image source={{ uri: photo }} style={styles.photo} />
+                  <TouchableOpacity
+                    style={styles.removePhotoButton}
+                    onPress={() => removePhoto(index)}
+                  >
+                    <Ionicons name="close-circle" size={24} color={COLORS.error} />
+                  </TouchableOpacity>
+                </View>
+              ))}
+              
+              {photos.length < 3 && (
+                <View style={styles.addPhotoButtons}>
+                  <TouchableOpacity style={styles.addPhotoButton} onPress={takePhoto}>
+                    <Ionicons name="camera" size={24} color={COLORS.primary} />
+                    <Text style={styles.addPhotoText}>Camera</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.addPhotoButton} onPress={pickImage}>
+                    <Ionicons name="images" size={24} color={COLORS.primary} />
+                    <Text style={styles.addPhotoText}>Gallery</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          </View>
+        </ScrollView>
+
+        <View style={styles.footer}>
+          <TouchableOpacity
+            style={[styles.submitButton, submitting && styles.submitButtonDisabled]}
+            onPress={handleSubmit}
+            disabled={submitting}
+          >
+            {submitting ? (
+              <ActivityIndicator color={COLORS.white} />
+            ) : (
+              <>
+                <Ionicons name="send" size={20} color={COLORS.white} />
+                <Text style={styles.submitButtonText}>Submit Request</Text>
+              </>
+            )}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SIZES.padding,
+    paddingVertical: 12,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+  },
+  backButton: {
+    width: 40,
+    height: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  headerTitle: {
+    fontSize: SIZES.h4,
+    fontWeight: '600',
+    color: COLORS.text,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  serviceCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.primaryLight + '20',
+    margin: SIZES.padding,
+    padding: SIZES.padding,
+    borderRadius: SIZES.radius,
+  },
+  serviceInfo: {
+    marginLeft: 12,
+  },
+  serviceLabel: {
+    fontSize: SIZES.body3,
+    color: COLORS.textSecondary,
+  },
+  serviceName: {
+    fontSize: SIZES.body1,
+    fontWeight: '600',
+    color: COLORS.primary,
+  },
+  section: {
+    paddingHorizontal: SIZES.padding,
+    marginBottom: 20,
+  },
+  sectionTitle: {
+    fontSize: SIZES.body1,
+    fontWeight: '600',
+    color: COLORS.text,
+    marginBottom: 8,
+  },
+  sectionSubtitle: {
+    fontSize: SIZES.body3,
+    color: COLORS.textSecondary,
+    marginBottom: 12,
+  },
+  locationCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.surface,
+    padding: SIZES.padding,
+    borderRadius: SIZES.radius,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  locationText: {
+    flex: 1,
+    fontSize: SIZES.body2,
+    color: COLORS.text,
+    marginLeft: 12,
+  },
+  input: {
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: SIZES.radius,
+    padding: SIZES.padding,
+    fontSize: SIZES.body2,
+    color: COLORS.text,
+  },
+  textArea: {
+    minHeight: 100,
+  },
+  setLocationButton: {
+    alignSelf: 'flex-start',
+    marginTop: 8,
+  },
+  setLocationText: {
+    fontSize: SIZES.body2,
+    color: COLORS.primary,
+    fontWeight: '500',
+  },
+  photosContainer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  photoWrapper: {
+    position: 'relative',
+  },
+  photo: {
+    width: 100,
+    height: 100,
+    borderRadius: SIZES.radius,
+  },
+  removePhotoButton: {
+    position: 'absolute',
+    top: -8,
+    right: -8,
+    backgroundColor: COLORS.white,
+    borderRadius: 12,
+  },
+  addPhotoButtons: {
+    flexDirection: 'row',
+    gap: 12,
+  },
+  addPhotoButton: {
+    width: 100,
+    height: 100,
+    borderRadius: SIZES.radius,
+    borderWidth: 2,
+    borderColor: COLORS.border,
+    borderStyle: 'dashed',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  addPhotoText: {
+    fontSize: SIZES.body3,
+    color: COLORS.primary,
+    marginTop: 4,
+  },
+  footer: {
+    padding: SIZES.padding,
+    backgroundColor: COLORS.surface,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  submitButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.primary,
+    height: SIZES.buttonHeight,
+    borderRadius: SIZES.radius,
+    gap: 8,
+  },
+  submitButtonDisabled: {
+    opacity: 0.6,
+  },
+  submitButtonText: {
+    fontSize: SIZES.body1,
+    fontWeight: '600',
+    color: COLORS.white,
+  },
+});

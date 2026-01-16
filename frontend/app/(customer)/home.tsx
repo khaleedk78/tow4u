@@ -1,0 +1,342 @@
+import React, { useState, useEffect } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  SafeAreaView,
+  Alert,
+  ActivityIndicator,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
+import { useAuth } from '../../src/context/AuthContext';
+import { api } from '../../src/services/api';
+import { COLORS, SIZES, SERVICE_TYPES } from '../../src/constants/theme';
+
+export default function CustomerHomeScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const [location, setLocation] = useState<Location.LocationObject | null>(null);
+  const [address, setAddress] = useState<string>('');
+  const [loading, setLoading] = useState(true);
+  const [checkingArea, setCheckingArea] = useState(false);
+  const [isInServiceArea, setIsInServiceArea] = useState(true);
+
+  useEffect(() => {
+    getCurrentLocation();
+  }, []);
+
+  const getCurrentLocation = async () => {
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Location permission is required for this app.');
+        setLoading(false);
+        return;
+      }
+
+      const loc = await Location.getCurrentPositionAsync({});
+      setLocation(loc);
+
+      // Get address
+      const [addr] = await Location.reverseGeocodeAsync({
+        latitude: loc.coords.latitude,
+        longitude: loc.coords.longitude,
+      });
+      if (addr) {
+        setAddress(`${addr.street || ''} ${addr.city || ''}, ${addr.region || ''}`.trim());
+      }
+
+      // Check service area
+      await checkServiceArea(loc.coords.latitude, loc.coords.longitude);
+    } catch (error) {
+      console.error('Location error:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const checkServiceArea = async (lat: number, lng: number) => {
+    setCheckingArea(true);
+    try {
+      const response = await api.post('/check-service-area', { lat, lng });
+      setIsInServiceArea(response.data.within_service_area);
+    } catch (error) {
+      console.error('Service area check error:', error);
+    } finally {
+      setCheckingArea(false);
+    }
+  };
+
+  const handleServiceSelect = (serviceId: string) => {
+    if (!isInServiceArea) {
+      Alert.alert(
+        'Service Not Available',
+        'We currently only serve Winnipeg and surrounding areas within 100km. Service will be available in your area soon!'
+      );
+      return;
+    }
+
+    router.push({
+      pathname: '/(customer)/new-request',
+      params: {
+        serviceType: serviceId,
+        lat: location?.coords.latitude.toString() || '',
+        lng: location?.coords.longitude.toString() || '',
+        address: address,
+      },
+    });
+  };
+
+  const getServiceIcon = (iconName: string) => {
+    const iconMap: { [key: string]: string } = {
+      'car-tire-alert': 'car',
+      'car-battery': 'battery-charging',
+      'tow-truck': 'car',
+      'car-wrench': 'construct',
+      'car-off': 'warning',
+      'car-key': 'key',
+      'help-circle': 'help-circle',
+    };
+    return iconMap[iconName] || 'help-circle';
+  };
+
+  if (loading) {
+    return (
+      <SafeAreaView style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color={COLORS.primary} />
+        <Text style={styles.loadingText}>Getting your location...</Text>
+      </SafeAreaView>
+    );
+  }
+
+  return (
+    <SafeAreaView style={styles.container}>
+      <ScrollView style={styles.scrollView} showsVerticalScrollIndicator={false}>
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.greeting}>Hello, {user?.name?.split(' ')[0] || 'there'}!</Text>
+            <Text style={styles.subGreeting}>Need roadside assistance?</Text>
+          </View>
+        </View>
+
+        <View style={styles.locationCard}>
+          <View style={styles.locationHeader}>
+            <Ionicons name="location" size={20} color={COLORS.primary} />
+            <Text style={styles.locationLabel}>Current Location</Text>
+          </View>
+          <Text style={styles.locationAddress} numberOfLines={2}>
+            {address || 'Unable to get address'}
+          </Text>
+          {!isInServiceArea && (
+            <View style={styles.outOfAreaBanner}>
+              <Ionicons name="warning" size={16} color={COLORS.warning} />
+              <Text style={styles.outOfAreaText}>
+                You're outside our service area
+              </Text>
+            </View>
+          )}
+        </View>
+
+        <Text style={styles.sectionTitle}>What do you need help with?</Text>
+
+        <View style={styles.servicesGrid}>
+          {SERVICE_TYPES.map((service) => (
+            <TouchableOpacity
+              key={service.id}
+              style={[
+                styles.serviceCard,
+                !isInServiceArea && styles.serviceCardDisabled,
+              ]}
+              onPress={() => handleServiceSelect(service.id)}
+              disabled={!isInServiceArea}
+            >
+              <View style={styles.serviceIconContainer}>
+                <Ionicons
+                  name={getServiceIcon(service.icon) as any}
+                  size={28}
+                  color={isInServiceArea ? COLORS.primary : COLORS.disabled}
+                />
+              </View>
+              <Text
+                style={[
+                  styles.serviceLabel,
+                  !isInServiceArea && styles.serviceLabelDisabled,
+                ]}
+                numberOfLines={2}
+              >
+                {service.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.infoCard}>
+          <Ionicons name="information-circle" size={24} color={COLORS.primary} />
+          <View style={styles.infoContent}>
+            <Text style={styles.infoTitle}>How it works</Text>
+            <Text style={styles.infoText}>
+              1. Select the service you need{"\n"}
+              2. Confirm your location{"\n"}
+              3. Receive quotes from nearby tow companies{"\n"}
+              4. Accept a quote and track your help in real-time
+            </Text>
+          </View>
+        </View>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 16,
+    fontSize: SIZES.body2,
+    color: COLORS.textSecondary,
+  },
+  scrollView: {
+    flex: 1,
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: SIZES.padding,
+    paddingTop: SIZES.padding,
+    paddingBottom: 8,
+  },
+  greeting: {
+    fontSize: SIZES.h3,
+    fontWeight: 'bold',
+    color: COLORS.text,
+  },
+  subGreeting: {
+    fontSize: SIZES.body2,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+  },
+  locationCard: {
+    backgroundColor: COLORS.surface,
+    marginHorizontal: SIZES.padding,
+    marginVertical: 12,
+    padding: SIZES.padding,
+    borderRadius: SIZES.radius,
+    shadowColor: COLORS.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  locationHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  locationLabel: {
+    fontSize: SIZES.body3,
+    color: COLORS.textSecondary,
+    marginLeft: 8,
+  },
+  locationAddress: {
+    fontSize: SIZES.body1,
+    color: COLORS.text,
+    fontWeight: '500',
+  },
+  outOfAreaBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.warning + '20',
+    padding: 8,
+    borderRadius: 8,
+    marginTop: 12,
+  },
+  outOfAreaText: {
+    fontSize: SIZES.body3,
+    color: COLORS.warning,
+    marginLeft: 8,
+  },
+  sectionTitle: {
+    fontSize: SIZES.h4,
+    fontWeight: '600',
+    color: COLORS.text,
+    paddingHorizontal: SIZES.padding,
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  servicesGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    paddingHorizontal: SIZES.padding - 6,
+    gap: 12,
+  },
+  serviceCard: {
+    width: '30%',
+    backgroundColor: COLORS.surface,
+    borderRadius: SIZES.radius,
+    padding: 12,
+    alignItems: 'center',
+    shadowColor: COLORS.black,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 1,
+    minHeight: 100,
+  },
+  serviceCardDisabled: {
+    opacity: 0.6,
+  },
+  serviceIconContainer: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: COLORS.primaryLight + '20',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 8,
+  },
+  serviceLabel: {
+    fontSize: SIZES.body3,
+    color: COLORS.text,
+    textAlign: 'center',
+    fontWeight: '500',
+  },
+  serviceLabelDisabled: {
+    color: COLORS.disabled,
+  },
+  infoCard: {
+    flexDirection: 'row',
+    backgroundColor: COLORS.primaryLight + '15',
+    marginHorizontal: SIZES.padding,
+    marginVertical: 16,
+    padding: SIZES.padding,
+    borderRadius: SIZES.radius,
+  },
+  infoContent: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  infoTitle: {
+    fontSize: SIZES.body1,
+    fontWeight: '600',
+    color: COLORS.primary,
+    marginBottom: 8,
+  },
+  infoText: {
+    fontSize: SIZES.body3,
+    color: COLORS.textSecondary,
+    lineHeight: 20,
+  },
+});
