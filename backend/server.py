@@ -48,6 +48,12 @@ def serialize_doc(doc):
         if isinstance(value, datetime):
             result[key] = value.isoformat()
         elif isinstance(value, dict):
+            result[key] = serialize_doc(value)
+        elif isinstance(value, list):
+            result[key] = [serialize_doc(item) if isinstance(item, dict) else item for item in value]
+        else:
+            result[key] = value
+    return result
 
 # ============ NEW FEATURE MODELS ============
 
