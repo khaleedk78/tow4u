@@ -34,15 +34,55 @@ export default function NewRequestScreen() {
   const [photos, setPhotos] = useState<string[]>([]);
   const [pickupAddress, setPickupAddress] = useState(address || '');
   const [pickupCoords, setPickupCoords] = useState({
-    lat: parseFloat(lat) || 0,
-    lng: parseFloat(lng) || 0,
+    lat: lat ? parseFloat(lat) : 0,
+    lng: lng ? parseFloat(lng) : 0,
   });
   const [destinationAddress, setDestinationAddress] = useState('');
   const [destinationCoords, setDestinationCoords] = useState<{ lat: number; lng: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [loadingLocation, setLoadingLocation] = useState(false);
 
-  const serviceName = SERVICE_TYPES.find((s) => s.id === serviceType)?.label || serviceType;
+  const serviceName = SERVICE_TYPES.find((s) => s.id === serviceType)?.label || serviceType || 'Service';
   const requiresDestination = serviceType === 'tow';
+
+  // If no coordinates passed, try to get current location
+  useEffect(() => {
+    if (!pickupCoords.lat || !pickupCoords.lng || isNaN(pickupCoords.lat) || isNaN(pickupCoords.lng)) {
+      getCurrentLocation();
+    }
+  }, []);
+
+  const getCurrentLocation = async () => {
+    setLoadingLocation(true);
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        Alert.alert('Permission Denied', 'Location permission is required.');
+        return;
+      }
+
+      const loc = await Location.getCurrentPositionAsync({});
+      setPickupCoords({
+        lat: loc.coords.latitude,
+        lng: loc.coords.longitude,
+      });
+
+      // Get address
+      const [addr] = await Location.reverseGeocodeAsync({
+        latitude: loc.coords.latitude,
+        longitude: loc.coords.longitude,
+      });
+      if (addr) {
+        const addressStr = `${addr.street || ''} ${addr.city || ''}, ${addr.region || ''}`.trim();
+        setPickupAddress(addressStr);
+      }
+    } catch (error) {
+      console.error('Location error:', error);
+      Alert.alert('Error', 'Could not get your location. Please try again.');
+    } finally {
+      setLoadingLocation(false);
+    }
+  };
 
   const pickImage = async () => {
     if (photos.length >= 3) {
