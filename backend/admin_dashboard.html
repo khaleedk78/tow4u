@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TOW4U Admin Dashboard</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #f5f5f5;
+            padding: 20px;
+        }
+        .login-container {
+            max-width: 400px;
+            margin: 100px auto;
+            background: white;
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .dashboard {
+            display: none;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        .header {
+            background: #6200EA;
+            color: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .stat-card {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .stat-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #6200EA;
+            margin: 10px 0;
+        }
+        .stat-label {
+            color: #666;
+            font-size: 14px;
+        }
+        .section {
+            background: white;
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .section-title {
+            font-size: 20px;
+            font-weight: bold;
+            margin-bottom: 20px;
+            color: #333;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th {
+            background: #f5f5f5;
+            padding: 12px;
+            text-align: left;
+            font-weight: 600;
+            color: #666;
+            border-bottom: 2px solid #ddd;
+        }
+        td {
+            padding: 12px;
+            border-bottom: 1px solid #eee;
+        }
+        .status-badge {
+            padding: 4px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: 600;
+            display: inline-block;
+        }
+        .status-pending {
+            background: #FFF3CD;
+            color: #856404;
+        }
+        .status-approved {
+            background: #D4EDDA;
+            color: #155724;
+        }
+        .status-rejected {
+            background: #F8D7DA;
+            color: #721C24;
+        }
+        .status-suspended {
+            background: #F8D7DA;
+            color: #721C24;
+        }
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            margin-right: 5px;
+            transition: all 0.2s;
+        }
+        .btn-approve {
+            background: #28A745;
+            color: white;
+        }
+        .btn-approve:hover {
+            background: #218838;
+        }
+        .btn-reject {
+            background: #DC3545;
+            color: white;
+        }
+        .btn-reject:hover {
+            background: #C82333;
+        }
+        .btn-suspend {
+            background: #FFC107;
+            color: #333;
+        }
+        .btn-primary {
+            background: #6200EA;
+            color: white;
+        }
+        input[type="password"], input[type="text"] {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            margin-bottom: 20px;
+            font-size: 16px;
+        }
+        .tabs {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid #eee;
+        }
+        .tab {
+            padding: 12px 24px;
+            cursor: pointer;
+            border: none;
+            background: none;
+            font-size: 16px;
+            color: #666;
+            border-bottom: 3px solid transparent;
+        }
+        .tab.active {
+            color: #6200EA;
+            border-bottom-color: #6200EA;
+            font-weight: 600;
+        }
+        .tab-content {
+            display: none;
+        }
+        .tab-content.active {
+            display: block;
+        }
+        .logout-btn {
+            background: rgba(255,255,255,0.2);
+            color: white;
+            padding: 8px 16px;
+            border: 1px solid white;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 40px;
+            color: #999;
+        }
+        h1 {
+            font-size: 28px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Login Screen -->
+    <div class="login-container" id="loginContainer">
+        <h1 style="margin-bottom: 30px; color: #6200EA;">TOW4U Admin</h1>
+        <input type="password" id="adminPassword" placeholder="Admin Password" onkeypress="if(event.key==='Enter') login()">
+        <button class="btn btn-primary" onclick="login()" style="width: 100%;">Login</button>
+    </div>
+
+    <!-- Dashboard -->
+    <div class="dashboard" id="dashboard">
+        <div class="header">
+            <h1>TOW4U Admin Dashboard</h1>
+            <button class="logout-btn" onclick="logout()">Logout</button>
+        </div>
+
+        <!-- Stats Grid -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label">Total Customers</div>
+                <div class="stat-value" id="totalCustomers">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Drivers</div>
+                <div class="stat-value" id="totalDrivers">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Tow Companies</div>
+                <div class="stat-value" id="totalCompanies">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Pending Approvals</div>
+                <div class="stat-value" id="pendingCompanies" style="color: #FFC107;">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Total Requests</div>
+                <div class="stat-value" id="totalRequests">-</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label">Completed Jobs</div>
+                <div class="stat-value" id="completedJobs">-</div>
+            </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab active" onclick="showTab('companies')">Tow Companies</button>
+            <button class="tab" onclick="showTab('customers')">Customers</button>
+            <button class="tab" onclick="showTab('requests')">Service Requests</button>
+            <button class="tab" onclick="showTab('jobs')">Jobs</button>
+        </div>
+
+        <!-- Companies Tab -->
+        <div class="tab-content active" id="companiesTab">
+            <div class="section">
+                <div class="section-title">Tow Companies</div>
+                <div style="margin-bottom: 15px;">
+                    <button class="btn btn-primary" onclick="filterCompanies('all')">All</button>
+                    <button class="btn" onclick="filterCompanies('pending')">Pending</button>
+                    <button class="btn" onclick="filterCompanies('approved')">Approved</button>
+                </div>
+                <div id="companiesTable"></div>
+            </div>
+        </div>
+
+        <!-- Customers Tab -->
+        <div class="tab-content" id="customersTab">
+            <div class="section">
+                <div class="section-title">Customers</div>
+                <div id="customersTable"></div>
+            </div>
+        </div>
+
+        <!-- Requests Tab -->
+        <div class="tab-content" id="requestsTab">
+            <div class="section">
+                <div class="section-title">Service Requests</div>
+                <div id="requestsTable"></div>
+            </div>
+        </div>
+
+        <!-- Jobs Tab -->
+        <div class="tab-content" id="jobsTab">
+            <div class="section">
+                <div class="section-title">Jobs</div>
+                <div id="jobsTable"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = window.location.origin + '/api';
+        let authToken = null;
+
+        async function login() {
+            const password = document.getElementById('adminPassword').value;
+            try {
+                const response = await fetch(`${API_BASE}/admin/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                
+                if (response.ok) {
+                    const data = await response.json();
+                    authToken = data.token;
+                    document.getElementById('loginContainer').style.display = 'none';
+                    document.getElementById('dashboard').style.display = 'block';
+                    loadDashboard();
+                } else {
+                    alert('Invalid password');
+                }
+            } catch (error) {
+                alert('Login failed: ' + error.message);
+            }
+        }
+
+        function logout() {
+            authToken = null;
+            document.getElementById('loginContainer').style.display = 'block';
+            document.getElementById('dashboard').style.display = 'none';
+            document.getElementById('adminPassword').value = '';
+        }
+
+        async function loadDashboard() {
+            await loadStats();
+            await loadCompanies();
+        }
+
+        async function loadStats() {
+            try {
+                const response = await fetch(`${API_BASE}/admin/stats`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const stats = await response.json();
+                
+                document.getElementById('totalCustomers').textContent = stats.total_customers;
+                document.getElementById('totalDrivers').textContent = stats.total_drivers;
+                document.getElementById('totalCompanies').textContent = stats.total_companies;
+                document.getElementById('pendingCompanies').textContent = stats.pending_companies;
+                document.getElementById('totalRequests').textContent = stats.total_requests;
+                document.getElementById('completedJobs').textContent = stats.completed_jobs;
+            } catch (error) {
+                console.error('Failed to load stats:', error);
+            }
+        }
+
+        async function loadCompanies(status = null) {
+            try {
+                const url = status ? `${API_BASE}/admin/companies?status=${status}` : `${API_BASE}/admin/companies`;
+                const response = await fetch(url, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const companies = await response.json();
+                
+                if (companies.length === 0) {
+                    document.getElementById('companiesTable').innerHTML = '<div class="empty-state">No companies found</div>';
+                    return;
+                }
+                
+                let html = '<table><thead><tr><th>Company Name</th><th>Owner</th><th>Phone</th><th>Truck Types</th><th>Status</th><th>Actions</th></tr></thead><tbody>';
+                
+                companies.forEach(company => {
+                    html += `
+                        <tr>
+                            <td><strong>${company.business_name}</strong></td>
+                            <td>${company.user_details?.name || 'N/A'}</td>
+                            <td>${company.user_details?.phone || 'N/A'}</td>
+                            <td>${company.truck_types?.join(', ') || 'N/A'}</td>
+                            <td><span class="status-badge status-${company.status}">${company.status.toUpperCase()}</span></td>
+                            <td>
+                                ${company.status !== 'approved' ? `<button class="btn btn-approve" onclick="updateCompanyStatus('${company.company_id}', 'approved')">Approve</button>` : ''}
+                                ${company.status !== 'rejected' ? `<button class="btn btn-reject" onclick="updateCompanyStatus('${company.company_id}', 'rejected')">Reject</button>` : ''}
+                                ${company.status !== 'suspended' ? `<button class="btn btn-suspend" onclick="updateCompanyStatus('${company.company_id}', 'suspended')">Suspend</button>` : ''}
+                            </td>
+                        </tr>
+                    `;
+                });
+                
+                html += '</tbody></table>';
+                document.getElementById('companiesTable').innerHTML = html;
+            } catch (error) {
+                console.error('Failed to load companies:', error);
+            }
+        }
+
+        async function updateCompanyStatus(companyId, newStatus) {
+            if (!confirm(`Are you sure you want to ${newStatus} this company?`)) return;
+            
+            try {
+                const response = await fetch(`${API_BASE}/admin/companies/${companyId}/status`, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ status: newStatus })
+                });
+                
+                if (response.ok) {
+                    alert(`Company ${newStatus} successfully!`);
+                    loadCompanies();
+                    loadStats();
+                } else {
+                    alert('Failed to update company status');
+                }
+            } catch (error) {
+                alert('Error: ' + error.message);
+            }
+        }
+
+        async function loadCustomers() {
+            try {
+                const response = await fetch(`${API_BASE}/admin/customers`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const customers = await response.json();
+                
+                if (customers.length === 0) {
+                    document.getElementById('customersTable').innerHTML = '<div class="empty-state">No customers found</div>';
+                    return;
+                }
+                
+                let html = '<table><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Joined</th></tr></thead><tbody>';
+                
+                customers.forEach(customer => {
+                    html += `
+                        <tr>
+                            <td><strong>${customer.name}</strong></td>
+                            <td>${customer.email}</td>
+                            <td>${customer.phone || 'N/A'}</td>
+                            <td>${new Date(customer.created_at).toLocaleDateString()}</td>
+                        </tr>
+                    `;
+                });
+                
+                html += '</tbody></table>';
+                document.getElementById('customersTable').innerHTML = html;
+            } catch (error) {
+                console.error('Failed to load customers:', error);
+            }
+        }
+
+        async function loadRequests() {
+            try {
+                const response = await fetch(`${API_BASE}/admin/requests`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const requests = await response.json();
+                
+                if (requests.length === 0) {
+                    document.getElementById('requestsTable').innerHTML = '<div class="empty-state">No requests found</div>';
+                    return;
+                }
+                
+                let html = '<table><thead><tr><th>Request ID</th><th>Customer</th><th>Service Type</th><th>Location</th><th>Status</th><th>Created</th></tr></thead><tbody>';
+                
+                requests.forEach(req => {
+                    html += `
+                        <tr>
+                            <td><code>${req.request_id}</code></td>
+                            <td>${req.customer_details?.name || 'N/A'}</td>
+                            <td>${req.service_type}</td>
+                            <td>${req.pickup_location?.address || 'N/A'}</td>
+                            <td><span class="status-badge status-${req.status}">${req.status.toUpperCase()}</span></td>
+                            <td>${new Date(req.created_at).toLocaleDateString()}</td>
+                        </tr>
+                    `;
+                });
+                
+                html += '</tbody></table>';
+                document.getElementById('requestsTable').innerHTML = html;
+            } catch (error) {
+                console.error('Failed to load requests:', error);
+            }
+        }
+
+        async function loadJobs() {
+            try {
+                const response = await fetch(`${API_BASE}/admin/jobs`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const jobs = await response.json();
+                
+                if (jobs.length === 0) {
+                    document.getElementById('jobsTable').innerHTML = '<div class="empty-state">No jobs found</div>';
+                    return;
+                }
+                
+                let html = '<table><thead><tr><th>Job ID</th><th>Company</th><th>Customer</th><th>Amount</th><th>Status</th><th>Created</th></tr></thead><tbody>';
+                
+                jobs.forEach(job => {
+                    html += `
+                        <tr>
+                            <td><code>${job.job_id}</code></td>
+                            <td>${job.company?.business_name || 'N/A'}</td>
+                            <td>${job.request?.customer_name || 'N/A'}</td>
+                            <td>$${job.payment_amount?.toFixed(2) || '0.00'}</td>
+                            <td><span class="status-badge status-${job.status}">${job.status.toUpperCase()}</span></td>
+                            <td>${new Date(job.created_at).toLocaleDateString()}</td>
+                        </tr>
+                    `;
+                });
+                
+                html += '</tbody></table>';
+                document.getElementById('jobsTable').innerHTML = html;
+            } catch (error) {
+                console.error('Failed to load jobs:', error);
+            }
+        }
+
+        function showTab(tabName) {
+            // Update tab buttons
+            document.querySelectorAll('.tab').forEach(tab => tab.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            // Update tab content
+            document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+            document.getElementById(tabName + 'Tab').classList.add('active');
+            
+            // Load data for the tab
+            if (tabName === 'customers') loadCustomers();
+            else if (tabName === 'requests') loadRequests();
+            else if (tabName === 'jobs') loadJobs();
+            else if (tabName === 'companies') loadCompanies();
+        }
+
+        function filterCompanies(status) {
+            if (status === 'all') loadCompanies();
+            else loadCompanies(status);
+        }
+
+        // Auto-refresh every 30 seconds
+        setInterval(() => {
+            if (authToken) {
+                loadStats();
+                const activeTab = document.querySelector('.tab.active').textContent.toLowerCase();
+                if (activeTab.includes('companies')) loadCompanies();
+            }
+        }, 30000);
+    </script>
+</body>
+</html>
