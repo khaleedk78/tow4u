@@ -41,14 +41,14 @@ const styles = StyleSheet.create({
   webContainer: {
     flex: 1,
     backgroundColor: '#1a1a2e',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    paddingLeft: 40,
-    paddingVertical: 20,
     minHeight: '100vh',
+    position: 'relative',
   },
   phoneFrame: {
+    position: 'absolute',
+    left: 40,
+    top: '50%',
+    transform: [{ translateY: -422 }], // Half of 844
     width: 390,
     height: 844,
     maxHeight: '95vh',
