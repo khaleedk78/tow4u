@@ -402,6 +402,27 @@ const styles = StyleSheet.create({
     fontWeight: 'bold',
     color: COLORS.text,
   },
+  trackingIndicator: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    backgroundColor: COLORS.success + '15',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  trackingDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: COLORS.success,
+    marginRight: 8,
+  },
+  trackingText: {
+    fontSize: SIZES.body3,
+    color: COLORS.success,
+    fontWeight: '500',
+  },
   section: {
     paddingHorizontal: SIZES.padding,
     marginBottom: 16,
