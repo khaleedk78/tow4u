@@ -89,7 +89,7 @@ def create_test_data():
 
 def test_complete_flow():
     """Test the complete TOW4U flow"""
-    base_url = 'https://towhelp-5.preview.emergentagent.com/api'
+    base_url = 'https://roadhelp-19.preview.emergentagent.com/api'
     
     print("🔧 Creating test data...")
     test_data = create_test_data()
