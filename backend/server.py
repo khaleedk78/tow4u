@@ -1974,6 +1974,14 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
 
 ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'tow4u_admin_2024')  # Change this in production!
 
+@app.get("/admin")
+async def serve_admin_dashboard():
+    """Serve the admin dashboard HTML"""
+    html_path = ROOT_DIR / 'admin_dashboard.html'
+    with open(html_path, 'r') as f:
+        html_content = f.read()
+    return HTMLResponse(content=html_content)
+
 def require_admin(password: str):
     """Verify admin password"""
     if password != ADMIN_PASSWORD:
