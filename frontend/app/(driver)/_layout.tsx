@@ -1,4 +1,5 @@
 import React from 'react';
+import { Platform } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '@/src/constants/theme';
@@ -10,17 +11,37 @@ export default function DriverLayout() {
         headerShown: false,
         tabBarActiveTintColor: COLORS.primary,
         tabBarInactiveTintColor: COLORS.textSecondary,
-        tabBarStyle: {
+        // Move tab bar to the left on web
+        tabBarPosition: Platform.OS === 'web' ? 'left' : 'bottom',
+        tabBarStyle: Platform.OS === 'web' ? {
+          backgroundColor: COLORS.surface,
+          borderRightWidth: 1,
+          borderRightColor: COLORS.border,
+          width: 80,
+          paddingTop: 20,
+          paddingBottom: 20,
+        } : {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
           paddingBottom: 8,
           paddingTop: 8,
           height: 64,
         },
-        tabBarLabelStyle: {
+        tabBarLabelStyle: Platform.OS === 'web' ? {
+          fontSize: 10,
+          fontWeight: '500',
+          marginTop: 4,
+        } : {
           fontSize: 12,
           fontWeight: '500',
         },
+        tabBarIconStyle: Platform.OS === 'web' ? {
+          marginBottom: 0,
+        } : {},
+        tabBarItemStyle: Platform.OS === 'web' ? {
+          paddingVertical: 12,
+          height: 70,
+        } : {},
       }}
     >
       <Tabs.Screen
@@ -44,7 +65,7 @@ export default function DriverLayout() {
       <Tabs.Screen
         name="jobs"
         options={{
-          title: 'My Jobs',
+          title: 'Jobs',
           tabBarIcon: ({ color, size }) => (
             <MaterialCommunityIcons name="briefcase" size={size} color={color} />
           ),
