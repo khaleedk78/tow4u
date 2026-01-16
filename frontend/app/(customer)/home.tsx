@@ -229,6 +229,19 @@ export default function CustomerHomeScreen() {
             </Text>
           </View>
         </View>
+
+        {/* Emergency SOS Button */}
+        <TouchableOpacity
+          style={styles.emergencyButton}
+          onPress={() => router.push('/(customer)/emergency')}
+        >
+          <Ionicons name="alert-circle" size={24} color={COLORS.white} />
+          <View style={styles.emergencyTextContainer}>
+            <Text style={styles.emergencyTitle}>Emergency SOS</Text>
+            <Text style={styles.emergencySubtitle}>Tap for immediate assistance</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={COLORS.white} />
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
