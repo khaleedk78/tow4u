@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,11 +8,93 @@ import {
   ScrollView,
   ActivityIndicator,
   Alert,
+  Platform,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import * as Location from 'expo-location';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, REQUEST_STATUS, SERVICE_TYPES } from '@/src/constants/theme';
+
+export default function DriverJobDetailsScreen() {
+  const router = useRouter();
+  const { jobId } = useLocalSearchParams();
+  const [job, setJob] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [processing, setProcessing] = useState(false);
+  const [trackingLocation, setTrackingLocation] = useState(false);
+  const locationIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
+  useEffect(() => {
+    fetchJobDetails();
+    const interval = setInterval(fetchJobDetails, 10000);
+    return () => {
+      clearInterval(interval);
+      if (locationIntervalRef.current) {
+        clearInterval(locationIntervalRef.current);
+      }
+    };
+  }, [jobId]);
+
+  // Start location tracking when job is in progress
+  useEffect(() => {
+    if (job?.status === 'in_progress' || job?.status === 'accepted') {
+      startLocationTracking();
+    } else {
+      stopLocationTracking();
+    }
+    
+    return () => stopLocationTracking();
+  }, [job?.status]);
+
+  const startLocationTracking = async () => {
+    if (trackingLocation) return;
+    
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        console.log('Location permission denied');
+        return;
+      }
+      
+      setTrackingLocation(true);
+      console.log('[Location Tracking] Started for job:', jobId);
+      
+      // Send location immediately
+      sendLocationUpdate();
+      
+      // Then send every 10 seconds
+      locationIntervalRef.current = setInterval(sendLocationUpdate, 10000);
+    } catch (error) {
+      console.error('Failed to start location tracking:', error);
+    }
+  };
+
+  const stopLocationTracking = () => {
+    if (locationIntervalRef.current) {
+      clearInterval(locationIntervalRef.current);
+      locationIntervalRef.current = null;
+    }
+    setTrackingLocation(false);
+    console.log('[Location Tracking] Stopped');
+  };
+
+  const sendLocationUpdate = async () => {
+    try {
+      const location = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.High,
+      });
+      
+      console.log('[Location] Sending update:', location.coords.latitude, location.coords.longitude);
+      
+      await api.put(`/jobs/${jobId}/location`, {
+        lat: location.coords.latitude,
+        lng: location.coords.longitude,
+      });
+    } catch (error) {
+      console.error('Failed to send location update:', error);
+    }
+  };
 
 export default function DriverJobDetailsScreen() {
   const router = useRouter();
