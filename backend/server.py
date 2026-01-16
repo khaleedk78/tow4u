@@ -48,6 +48,49 @@ def serialize_doc(doc):
         if isinstance(value, datetime):
             result[key] = value.isoformat()
         elif isinstance(value, dict):
+
+# ============ NEW FEATURE MODELS ============
+
+# Vehicle Profile Models
+class VehicleCreate(BaseModel):
+    make: str
+    model: str
+    year: int
+    color: str
+    license_plate: str
+    vin: Optional[str] = None
+    is_default: bool = False
+
+class VehicleUpdate(BaseModel):
+    make: Optional[str] = None
+    model: Optional[str] = None
+    year: Optional[int] = None
+    color: Optional[str] = None
+    license_plate: Optional[str] = None
+    vin: Optional[str] = None
+    is_default: Optional[bool] = None
+
+# Saved Location Models
+class SavedLocationCreate(BaseModel):
+    name: str  # "Home", "Work", "Mom's House", etc.
+    address: str
+    lat: float
+    lng: float
+    icon: str = "location"  # icon name for display
+
+class SavedLocationUpdate(BaseModel):
+    name: Optional[str] = None
+    address: Optional[str] = None
+    lat: Optional[float] = None
+    lng: Optional[float] = None
+    icon: Optional[str] = None
+
+# Emergency SOS Model
+class EmergencySOS(BaseModel):
+    lat: float
+    lng: float
+    message: Optional[str] = None
+    vehicle_id: Optional[str] = None
             result[key] = serialize_doc(value)
         elif isinstance(value, list):
             result[key] = [serialize_doc(v) if isinstance(v, dict) else (v.isoformat() if isinstance(v, datetime) else v) for v in value]
