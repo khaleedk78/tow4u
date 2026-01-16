@@ -315,3 +315,5 @@ agent_communication:
     message: "Initial TOW4U MVP implementation complete. Backend has all core endpoints for auth, requests, quotes, jobs, chat. Frontend has customer and driver flows. Need to test backend endpoints first."
   - agent: "testing"
     message: "✅ BACKEND TESTING COMPLETE - All core functionality working! Tested complete flow: customer creates request → driver submits quote → customer accepts → job lifecycle (start/complete) → chat system. All endpoints functional. Minor: timezone issue in earnings endpoint (doesn't affect core functionality). Payment system is MOCKED as expected. Ready for frontend testing or production deployment."
+  - agent: "main"
+    message: "Fixed Expo Go crash caused by broken useEffect in new-request.tsx that referenced non-existent auth variables. Added debugging logs to auth flow and API interceptor to trace 401 errors. Simplified API baseUrl configuration for mobile. App now loads without crashing."
