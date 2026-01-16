@@ -32,21 +32,40 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // Helper to extract session_id from URL
 const extractSessionId = (url: string): string | null => {
-  // Check hash first (#session_id=...)
-  if (url.includes('#session_id=')) {
-    return url.split('#session_id=')[1]?.split('&')[0] || null;
-  }
-  // Check query params (?session_id=... or &session_id=...)
-  const urlObj = new URL(url);
-  const sessionId = urlObj.searchParams.get('session_id');
-  if (sessionId) return sessionId;
-  
-  // Fallback: check if it's in the hash as query format
-  if (url.includes('session_id=')) {
-    const match = url.match(/session_id=([^&]+)/);
+  try {
+    const urlObj = new URL(url);
+    
+    // Check query params first (?session_id=...)
+    const querySessionId = urlObj.searchParams.get('session_id');
+    if (querySessionId) {
+      console.log('Found session_id in query params');
+      return querySessionId;
+    }
+    
+    // Check hash (#session_id=...)
+    if (urlObj.hash) {
+      const hashParams = new URLSearchParams(urlObj.hash.slice(1));
+      const hashSessionId = hashParams.get('session_id');
+      if (hashSessionId) {
+        console.log('Found session_id in hash');
+        return hashSessionId;
+      }
+    }
+    
+    // Fallback: check if it's anywhere in the URL
+    const match = url.match(/session_id=([^&\s#]+)/);
+    if (match) {
+      console.log('Found session_id via regex');
+      return match[1];
+    }
+    
+    return null;
+  } catch (e) {
+    console.error('Error parsing URL for session_id:', e);
+    // Fallback regex for malformed URLs
+    const match = url.match(/session_id=([^&\s#]+)/);
     return match ? match[1] : null;
   }
-  return null;
 };
 
 export function AuthProvider({ children }: { children: ReactNode }) {
