@@ -1969,6 +1969,182 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
     except WebSocketDisconnect:
         manager.disconnect(websocket, "general", user_id)
 
+# ============ ADMIN ENDPOINTS ============
+
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'tow4u_admin_2024')  # Change this in production!
+
+def require_admin(password: str):
+    """Verify admin password"""
+    if password != ADMIN_PASSWORD:
+        raise HTTPException(status_code=401, detail="Invalid admin password")
+    return True
+
+@api_router.post("/admin/login")
+async def admin_login(request: Request):
+    """Admin login endpoint"""
+    body = await request.json()
+    password = body.get("password")
+    
+    if password == ADMIN_PASSWORD:
+        return {
+            "success": True,
+            "message": "Admin authenticated",
+            "token": password  # In production, use JWT tokens
+        }
+    else:
+        raise HTTPException(status_code=401, detail="Invalid admin password")
+
+@api_router.get("/admin/stats")
+async def get_admin_stats(request: Request):
+    """Get dashboard statistics"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    # Get counts
+    total_customers = await db.users.count_documents({"role": "customer"})
+    total_drivers = await db.users.count_documents({"role": "driver"})
+    total_companies = await db.tow_companies.count_documents({})
+    pending_companies = await db.tow_companies.count_documents({"status": "pending"})
+    approved_companies = await db.tow_companies.count_documents({"status": "approved"})
+    total_requests = await db.service_requests.count_documents({})
+    completed_jobs = await db.jobs.count_documents({"status": "completed"})
+    active_jobs = await db.jobs.count_documents({"status": {"$in": ["accepted", "in_progress"]}})
+    
+    return {
+        "total_customers": total_customers,
+        "total_drivers": total_drivers,
+        "total_companies": total_companies,
+        "pending_companies": pending_companies,
+        "approved_companies": approved_companies,
+        "total_requests": total_requests,
+        "completed_jobs": completed_jobs,
+        "active_jobs": active_jobs
+    }
+
+@api_router.get("/admin/customers")
+async def get_all_customers(request: Request):
+    """Get all customers"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    customers = await db.users.find({"role": "customer"}, {"_id": 0}).to_list(1000)
+    return [serialize_doc(c) for c in customers]
+
+@api_router.get("/admin/companies")
+async def get_all_companies(request: Request, status: Optional[str] = None):
+    """Get all tow companies"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    query = {}
+    if status:
+        query["status"] = status
+    
+    companies = await db.tow_companies.find(query, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    
+    # Enrich with user details
+    for company in companies:
+        user = await db.users.find_one({"user_id": company["user_id"]}, {"_id": 0})
+        if user:
+            company["user_details"] = serialize_doc(user)
+    
+    return [serialize_doc(c) for c in companies]
+
+@api_router.put("/admin/companies/{company_id}/status")
+async def update_company_status(company_id: str, request: Request):
+    """Approve, reject, or suspend a company"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    body = await request.json()
+    new_status = body.get("status")
+    
+    if new_status not in ["pending", "approved", "rejected", "suspended"]:
+        raise HTTPException(status_code=400, detail="Invalid status")
+    
+    company = await db.tow_companies.find_one({"company_id": company_id}, {"_id": 0})
+    if not company:
+        raise HTTPException(status_code=404, detail="Company not found")
+    
+    await db.tow_companies.update_one(
+        {"company_id": company_id},
+        {"$set": {
+            "status": new_status,
+            "updated_at": datetime.now(timezone.utc)
+        }}
+    )
+    
+    # Notify the driver
+    await manager.send_to_user(company["user_id"], {
+        "type": "company_status_updated",
+        "status": new_status,
+        "message": f"Your company has been {new_status}"
+    })
+    
+    return {"message": f"Company status updated to {new_status}"}
+
+@api_router.get("/admin/requests")
+async def get_all_requests(request: Request):
+    """Get all service requests"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    requests_list = await db.service_requests.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    
+    # Enrich with customer details
+    for req in requests_list:
+        customer = await db.users.find_one({"user_id": req["customer_id"]}, {"_id": 0})
+        if customer:
+            req["customer_details"] = serialize_doc(customer)
+    
+    return [serialize_doc(r) for r in requests_list]
+
+@api_router.get("/admin/jobs")
+async def get_all_jobs(request: Request):
+    """Get all jobs"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    jobs = await db.jobs.find({}, {"_id": 0}).sort("created_at", -1).to_list(1000)
+    
+    # Enrich with details
+    for job in jobs:
+        # Get request details
+        req = await db.service_requests.find_one({"request_id": job["request_id"]}, {"_id": 0})
+        if req:
+            job["request"] = serialize_doc(req)
+        
+        # Get company details
+        company = await db.tow_companies.find_one({"company_id": job["company_id"]}, {"_id": 0})
+        if company:
+            job["company"] = serialize_doc(company)
+    
+    return [serialize_doc(j) for j in jobs]
+
 # Include the router in the main app
 app.include_router(api_router)
 
