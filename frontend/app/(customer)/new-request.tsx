@@ -20,11 +20,26 @@ import * as Location from 'expo-location';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
 
-import { useAuth } from '@/src/context/AuthContext';
+// Safe import - the context might not be available during initial load
+let useAuth: any;
+try {
+  useAuth = require('@/src/context/AuthContext').useAuth;
+} catch (e) {
+  useAuth = () => ({ user: null, isAuthenticated: false, loading: true });
+}
 
 export default function NewRequestScreen() {
   const router = useRouter();
-  const { user, isAuthenticated, loading: authLoading } = useAuth();
+  
+  // Safely use auth - might not be available during initial render
+  let authState = { user: null, isAuthenticated: false, loading: true };
+  try {
+    authState = useAuth();
+  } catch (e) {
+    console.log('Auth context not available yet');
+  }
+  const { user, isAuthenticated, loading: authLoading } = authState;
+  
   const params = useLocalSearchParams();
   const { serviceType, lat, lng, address } = params as {
     serviceType: string;
