@@ -223,12 +223,20 @@ export default function NewRequestScreen() {
 
           <View style={styles.section}>
             <Text style={styles.sectionTitle}>Pickup Location</Text>
-            <View style={styles.locationCard}>
-              <Ionicons name="location" size={20} color={COLORS.primary} />
-              <Text style={styles.locationText} numberOfLines={2}>
-                {pickupAddress || 'Current location'}
-              </Text>
-            </View>
+            {loadingLocation ? (
+              <View style={styles.locationCard}>
+                <ActivityIndicator size="small" color={COLORS.primary} />
+                <Text style={styles.locationText}>Getting your location...</Text>
+              </View>
+            ) : (
+              <TouchableOpacity style={styles.locationCard} onPress={getCurrentLocation}>
+                <Ionicons name="location" size={20} color={COLORS.primary} />
+                <Text style={styles.locationText} numberOfLines={2}>
+                  {pickupAddress || (pickupCoords.lat ? 'Location detected' : 'Tap to get location')}
+                </Text>
+                <Ionicons name="refresh" size={18} color={COLORS.textSecondary} />
+              </TouchableOpacity>
+            )}
           </View>
 
           {requiresDestination && (
