@@ -31,29 +31,49 @@ export default function CustomerHomeScreen() {
 
   const getCurrentLocation = async () => {
     try {
+      console.log('[Location] Requesting permissions...');
       const { status } = await Location.requestForegroundPermissionsAsync();
+      console.log('[Location] Permission status:', status);
+      
       if (status !== 'granted') {
-        Alert.alert('Permission Denied', 'Location permission is required for this app.');
+        console.log('[Location] Permission denied, using default location');
+        // Use Winnipeg as default location
+        setAddress('Winnipeg, MB (Default)');
+        setIsInServiceArea(true);
         setLoading(false);
         return;
       }
 
-      const loc = await Location.getCurrentPositionAsync({});
+      console.log('[Location] Getting current position...');
+      const loc = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+      console.log('[Location] Got position:', loc.coords.latitude, loc.coords.longitude);
       setLocation(loc);
 
       // Get address
-      const [addr] = await Location.reverseGeocodeAsync({
-        latitude: loc.coords.latitude,
-        longitude: loc.coords.longitude,
-      });
-      if (addr) {
-        setAddress(`${addr.street || ''} ${addr.city || ''}, ${addr.region || ''}`.trim());
+      try {
+        const [addr] = await Location.reverseGeocodeAsync({
+          latitude: loc.coords.latitude,
+          longitude: loc.coords.longitude,
+        });
+        if (addr) {
+          const formattedAddress = `${addr.street || ''} ${addr.city || ''}, ${addr.region || ''}`.trim();
+          setAddress(formattedAddress || 'Location detected');
+          console.log('[Location] Address:', formattedAddress);
+        }
+      } catch (geocodeError) {
+        console.log('[Location] Geocode error, using coordinates');
+        setAddress('Location detected');
       }
 
       // Check service area
       await checkServiceArea(loc.coords.latitude, loc.coords.longitude);
     } catch (error) {
-      console.error('Location error:', error);
+      console.error('[Location] Error:', error);
+      // Fallback to Winnipeg
+      setAddress('Winnipeg, MB (Default)');
+      setIsInServiceArea(true);
     } finally {
       setLoading(false);
     }
