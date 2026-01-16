@@ -911,24 +911,44 @@ async def get_driver_earnings(request: Request):
     total_earnings = sum(job["payment_amount"] - job.get("platform_commission", 0) for job in jobs)
     total_jobs = len(jobs)
     
-    # Get today's earnings
-    today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+    # Get date ranges
+    now_utc = datetime.now(timezone.utc)
+    today = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start = today - timedelta(days=today.weekday())  # Monday of current week
+    month_start = today.replace(day=1)  # First day of current month
+    
+    # Filter jobs by time period
     today_jobs = []
+    week_jobs = []
+    month_jobs = []
+    
     for j in jobs:
         if j.get("completed_at"):
             completed_at = j["completed_at"]
             # Ensure completed_at is timezone-aware
             if completed_at.tzinfo is None:
                 completed_at = completed_at.replace(tzinfo=timezone.utc)
+            
             if completed_at >= today:
                 today_jobs.append(j)
+            if completed_at >= week_start:
+                week_jobs.append(j)
+            if completed_at >= month_start:
+                month_jobs.append(j)
+    
     today_earnings = sum(job["payment_amount"] - job.get("platform_commission", 0) for job in today_jobs)
+    week_earnings = sum(job["payment_amount"] - job.get("platform_commission", 0) for job in week_jobs)
+    month_earnings = sum(job["payment_amount"] - job.get("platform_commission", 0) for job in month_jobs)
     
     return {
         "total_earnings": round(total_earnings, 2),
         "total_jobs": total_jobs,
         "today_earnings": round(today_earnings, 2),
         "today_jobs": len(today_jobs),
+        "week_earnings": round(week_earnings, 2),
+        "week_jobs": len(week_jobs),
+        "month_earnings": round(month_earnings, 2),
+        "month_jobs": len(month_jobs),
         "rating": company.get("rating", 0)
     }
 
