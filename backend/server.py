@@ -1675,7 +1675,8 @@ async def get_rewards(request: Request):
             "created_at": datetime.now(timezone.utc),
         }
         await db.rewards.insert_one(rewards)
-        del rewards["_id"] if "_id" in rewards else None
+        if "_id" in rewards:
+            del rewards["_id"]
     
     # Calculate tier based on lifetime points
     lifetime = rewards.get("lifetime_points", 0)
