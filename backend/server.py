@@ -406,9 +406,11 @@ async def exchange_session(request: Request):
                 headers={"X-Session-ID": session_id}
             )
             if response.status_code != 200:
+                logger.error(f"Auth service returned {response.status_code}: {response.text}")
                 raise HTTPException(status_code=401, detail="Invalid session")
             
             user_data = response.json()
+            logger.info(f"Auth service returned user: {user_data.get('email')}")
         except httpx.RequestError as e:
             logger.error(f"Auth request failed: {e}")
             raise HTTPException(status_code=500, detail="Authentication service unavailable")
@@ -418,6 +420,7 @@ async def exchange_session(request: Request):
     
     if existing_user:
         user_id = existing_user["user_id"]
+        logger.info(f"Existing user found: {user_id}")
     else:
         # Create new user
         user_id = f"user_{uuid.uuid4().hex[:12]}"
@@ -432,6 +435,7 @@ async def exchange_session(request: Request):
             "updated_at": None
         }
         await db.users.insert_one(new_user)
+        logger.info(f"New user created: {user_id}")
     
     # Store session
     session_token = user_data["session_token"]
@@ -446,11 +450,12 @@ async def exchange_session(request: Request):
     await db.user_sessions.delete_many({"user_id": user_id})
     await db.user_sessions.insert_one(session_doc)
     
-    # Get full user data
+    # Get full user data and serialize it
     user_doc = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    serialized_user = serialize_doc(user_doc)
     
     response = JSONResponse(content={
-        "user": user_doc,
+        "user": serialized_user,
         "session_token": session_token
     })
     
