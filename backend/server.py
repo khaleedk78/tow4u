@@ -1251,9 +1251,22 @@ async def update_job_location(job_id: str, request: Request):
     if not location:
         raise HTTPException(status_code=400, detail="Location is required")
     
+    # Validate location structure
+    if not isinstance(location, dict) or "lat" not in location or "lng" not in location:
+        raise HTTPException(status_code=400, detail="Location must contain lat and lng fields")
+    
+    # Validate coordinates
+    try:
+        lat = float(location["lat"])
+        lng = float(location["lng"])
+        if not (-90 <= lat <= 90) or not (-180 <= lng <= 180):
+            raise ValueError("Invalid coordinates")
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid latitude or longitude values")
+    
     await db.jobs.update_one(
         {"job_id": job_id},
-        {"$set": {"driver_location": location}}
+        {"$set": {"driver_location": {"lat": lat, "lng": lng}}}
     )
     
     # Notify customer of location update
