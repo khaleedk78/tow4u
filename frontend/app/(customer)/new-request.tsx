@@ -377,10 +377,10 @@ export default function NewRequestScreen() {
           <TouchableOpacity
             style={[
               styles.submitButton, 
-              (submitting || loadingLocation || !pickupCoords.lat) && styles.submitButtonDisabled
+              submitting && styles.submitButtonDisabled
             ]}
             onPress={handleSubmit}
-            disabled={submitting || loadingLocation || !pickupCoords.lat}
+            disabled={submitting}
           >
             {submitting ? (
               <ActivityIndicator color={COLORS.white} />
