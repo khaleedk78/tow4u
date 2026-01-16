@@ -1387,6 +1387,35 @@ async def check_service_area(request: Request):
 
 # ============ WEBSOCKET ENDPOINT ============
 
+@app.websocket("/api/ws/notifications")
+async def websocket_notifications(websocket: WebSocket, token: str = None):
+    """WebSocket endpoint for real-time notifications with token auth"""
+    if not token:
+        await websocket.close(code=4001)
+        return
+    
+    # Validate token
+    session = await db.sessions.find_one(
+        {"session_token": token, "expires_at": {"$gt": datetime.now(timezone.utc)}},
+        {"_id": 0}
+    )
+    if not session:
+        await websocket.close(code=4001)
+        return
+    
+    user_id = session["user_id"]
+    await manager.connect(websocket, "notifications", user_id)
+    logger.info(f"WebSocket connected for user: {user_id}")
+    
+    try:
+        while True:
+            data = await websocket.receive_json()
+            if data.get("type") == "ping":
+                await websocket.send_json({"type": "pong"})
+    except WebSocketDisconnect:
+        manager.disconnect(websocket, "notifications", user_id)
+        logger.info(f"WebSocket disconnected for user: {user_id}")
+
 @app.websocket("/ws/{user_id}")
 async def websocket_endpoint(websocket: WebSocket, user_id: str):
     """WebSocket endpoint for real-time updates"""
