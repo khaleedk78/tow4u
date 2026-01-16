@@ -206,6 +206,14 @@ export default function DriverJobDetailsScreen() {
           <Text style={styles.serviceType}>
             {job.request ? getServiceLabel(job.request.service_type) : 'Service'}
           </Text>
+          
+          {/* Location tracking indicator */}
+          {trackingLocation && (
+            <View style={styles.trackingIndicator}>
+              <View style={styles.trackingDot} />
+              <Text style={styles.trackingText}>Sharing your location with customer</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.section}>
