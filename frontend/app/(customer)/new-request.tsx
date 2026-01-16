@@ -283,7 +283,16 @@ export default function NewRequestScreen() {
                 <Text style={styles.locationText}>Getting your location...</Text>
               </View>
             ) : (
-              <Pressable style={styles.locationCard} onPress={getCurrentLocation}>
+              <Pressable 
+                style={({ pressed }) => [
+                  styles.locationCard,
+                  pressed && { opacity: 0.7 }
+                ]} 
+                onPress={() => {
+                  console.log('Location refresh pressed');
+                  getCurrentLocation();
+                }}
+              >
                 <Ionicons name="location" size={20} color={COLORS.primary} />
                 <Text style={styles.locationText} numberOfLines={2}>
                   {pickupAddress || (pickupCoords.lat ? 'Location detected' : 'Tap to get location')}
@@ -291,6 +300,9 @@ export default function NewRequestScreen() {
                 <Ionicons name="refresh" size={18} color={COLORS.textSecondary} />
               </Pressable>
             )}
+            {locationError ? (
+              <Text style={styles.locationError}>{locationError}</Text>
+            ) : null}
           </View>
 
           {requiresDestination && (
