@@ -298,6 +298,21 @@ frontend:
         agent: "main"
         comment: "Start/complete jobs"
 
+  - task: "Driver earnings summary endpoint"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "user"
+        comment: "User reported 500 error on driver earnings endpoint"
+      - working: true
+        agent: "main"
+        comment: "Fixed datetime comparison issue in /api/driver/earnings endpoint. Added timezone-aware datetime handling for completed_at field comparisons. Extended endpoint to return today, week, month, and total earnings/jobs for live dashboard display."
+
 metadata:
   created_by: "main_agent"
   version: "1.0"
