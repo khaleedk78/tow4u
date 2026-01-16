@@ -317,9 +317,12 @@ export default function NewRequestScreen() {
 
         <View style={styles.footer}>
           <TouchableOpacity
-            style={[styles.submitButton, submitting && styles.submitButtonDisabled]}
+            style={[
+              styles.submitButton, 
+              (submitting || loadingLocation || !pickupCoords.lat) && styles.submitButtonDisabled
+            ]}
             onPress={handleSubmit}
-            disabled={submitting}
+            disabled={submitting || loadingLocation || !pickupCoords.lat}
           >
             {submitting ? (
               <ActivityIndicator color={COLORS.white} />
