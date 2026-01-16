@@ -138,8 +138,11 @@ export default function NewRequestScreen() {
   };
 
   const handleSubmit = async () => {
-    if (!pickupCoords.lat || !pickupCoords.lng) {
-      Alert.alert('Error', 'Please confirm your pickup location.');
+    console.log('Submit pressed, coords:', pickupCoords);
+    
+    // Validate pickup coordinates
+    if (!pickupCoords.lat || !pickupCoords.lng || isNaN(pickupCoords.lat) || isNaN(pickupCoords.lng)) {
+      Alert.alert('Error', 'Please wait for your location to be detected or enter it manually.');
       return;
     }
 
@@ -155,18 +158,20 @@ export default function NewRequestScreen() {
         pickup_location: {
           lat: pickupCoords.lat,
           lng: pickupCoords.lng,
-          address: pickupAddress,
+          address: pickupAddress || 'Location set',
         },
         destination_location: destinationCoords ? {
           lat: destinationCoords.lat,
           lng: destinationCoords.lng,
-          address: destinationAddress,
+          address: destinationAddress || 'Destination set',
         } : null,
         notes: notes || null,
         photos: photos,
       };
 
+      console.log('Submitting request:', requestData);
       const response = await api.post('/requests', requestData);
+      console.log('Request submitted:', response.data);
       
       Alert.alert(
         'Request Submitted!',
@@ -183,6 +188,7 @@ export default function NewRequestScreen() {
       );
     } catch (error: any) {
       console.error('Submit error:', error);
+      console.error('Error response:', error.response?.data);
       Alert.alert(
         'Error',
         error.response?.data?.detail || 'Failed to submit request. Please try again.'
