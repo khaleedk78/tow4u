@@ -395,4 +395,28 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     lineHeight: 20,
   },
+  emergencyButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: COLORS.error,
+    marginHorizontal: SIZES.padding,
+    marginTop: 16,
+    marginBottom: 24,
+    padding: 16,
+    borderRadius: SIZES.radius,
+  },
+  emergencyTextContainer: {
+    flex: 1,
+    marginLeft: 12,
+  },
+  emergencyTitle: {
+    fontSize: SIZES.body1,
+    fontWeight: '600',
+    color: COLORS.white,
+  },
+  emergencySubtitle: {
+    fontSize: SIZES.body3,
+    color: COLORS.white,
+    opacity: 0.8,
+  },
 });
