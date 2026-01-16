@@ -50,17 +50,6 @@ export default function NewRequestScreen() {
   const serviceName = SERVICE_TYPES.find((s) => s.id === serviceType)?.label || serviceType || 'Service';
   const requiresDestination = serviceType === 'tow';
 
-  // Redirect to login if not authenticated
-  useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      Alert.alert(
-        'Login Required',
-        'Please log in to submit a service request.',
-        [{ text: 'OK', onPress: () => router.replace('/(auth)/welcome') }]
-      );
-    }
-  }, [authLoading, isAuthenticated]);
-
   // Try to get location on mount, but don't block if it fails
   useEffect(() => {
     // Only auto-fetch if we're using default coords
