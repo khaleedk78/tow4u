@@ -259,9 +259,9 @@ export default function NewRequestScreen() {
         style={{ flex: 1 }}
       >
         <View style={styles.header}>
-          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <Pressable onPress={() => router.back()} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color={COLORS.text} />
-          </TouchableOpacity>
+          </Pressable>
           <Text style={styles.headerTitle}>New Request</Text>
           <View style={{ width: 40 }} />
         </View>
@@ -283,13 +283,13 @@ export default function NewRequestScreen() {
                 <Text style={styles.locationText}>Getting your location...</Text>
               </View>
             ) : (
-              <TouchableOpacity style={styles.locationCard} onPress={getCurrentLocation}>
+              <Pressable style={styles.locationCard} onPress={getCurrentLocation}>
                 <Ionicons name="location" size={20} color={COLORS.primary} />
                 <Text style={styles.locationText} numberOfLines={2}>
                   {pickupAddress || (pickupCoords.lat ? 'Location detected' : 'Tap to get location')}
                 </Text>
                 <Ionicons name="refresh" size={18} color={COLORS.textSecondary} />
-              </TouchableOpacity>
+              </Pressable>
             )}
           </View>
 
@@ -303,7 +303,7 @@ export default function NewRequestScreen() {
                 value={destinationAddress}
                 onChangeText={setDestinationAddress}
               />
-              <TouchableOpacity
+              <Pressable
                 style={styles.setLocationButton}
                 onPress={async () => {
                   // For MVP, we'll use a simple geocoding approach
@@ -316,7 +316,7 @@ export default function NewRequestScreen() {
                 }}
               >
                 <Text style={styles.setLocationText}>Confirm Destination</Text>
-              </TouchableOpacity>
+              </Pressable>
             </View>
           )}
 
@@ -344,25 +344,25 @@ export default function NewRequestScreen() {
               {photos.map((photo, index) => (
                 <View key={index} style={styles.photoWrapper}>
                   <Image source={{ uri: photo }} style={styles.photo} />
-                  <TouchableOpacity
+                  <Pressable
                     style={styles.removePhotoButton}
                     onPress={() => removePhoto(index)}
                   >
                     <Ionicons name="close-circle" size={24} color={COLORS.error} />
-                  </TouchableOpacity>
+                  </Pressable>
                 </View>
               ))}
               
               {photos.length < 3 && (
                 <View style={styles.addPhotoButtons}>
-                  <TouchableOpacity style={styles.addPhotoButton} onPress={takePhoto}>
+                  <Pressable style={styles.addPhotoButton} onPress={takePhoto}>
                     <Ionicons name="camera" size={24} color={COLORS.primary} />
                     <Text style={styles.addPhotoText}>Camera</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.addPhotoButton} onPress={pickImage}>
+                  </Pressable>
+                  <Pressable style={styles.addPhotoButton} onPress={pickImage}>
                     <Ionicons name="images" size={24} color={COLORS.primary} />
                     <Text style={styles.addPhotoText}>Gallery</Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 </View>
               )}
             </View>
@@ -370,7 +370,7 @@ export default function NewRequestScreen() {
         </ScrollView>
 
         <View style={styles.footer}>
-          <TouchableOpacity
+          <Pressable
             style={[
               styles.submitButton, 
               submitting && styles.submitButtonDisabled
@@ -386,7 +386,7 @@ export default function NewRequestScreen() {
                 <Text style={styles.submitButtonText}>Submit Request</Text>
               </>
             )}
-          </TouchableOpacity>
+          </Pressable>
         </View>
       </KeyboardAvoidingView>
     </SafeAreaView>
