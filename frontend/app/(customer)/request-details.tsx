@@ -13,8 +13,8 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '../../src/services/api';
-import { COLORS, SIZES, REQUEST_STATUS, SERVICE_TYPES } from '../../src/constants/theme';
+import { api } from '@/src/services/api';
+import { COLORS, SIZES, REQUEST_STATUS, SERVICE_TYPES } from '@/src/constants/theme';
 
 interface Quote {
   quote_id: string;

@@ -9,8 +9,8 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { useAuth } from '../../src/context/AuthContext';
-import { COLORS, SIZES } from '../../src/constants/theme';
+import { useAuth } from '@/src/context/AuthContext';
+import { COLORS, SIZES } from '@/src/constants/theme';
 
 export default function WelcomeScreen() {
   const { login, loading } = useAuth();

@@ -17,8 +17,8 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { api } from '../../src/services/api';
-import { COLORS, SIZES, SERVICE_TYPES } from '../../src/constants/theme';
+import { api } from '@/src/services/api';
+import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
 
 export default function NewRequestScreen() {
   const router = useRouter();

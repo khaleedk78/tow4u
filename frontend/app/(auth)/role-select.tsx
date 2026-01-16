@@ -9,9 +9,9 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
-import { useAuth } from '../../src/context/AuthContext';
-import { api } from '../../src/services/api';
-import { COLORS, SIZES } from '../../src/constants/theme';
+import { useAuth } from '@/src/context/AuthContext';
+import { api } from '@/src/services/api';
+import { COLORS, SIZES } from '@/src/constants/theme';
 
 export default function RoleSelectScreen() {
   const router = useRouter();

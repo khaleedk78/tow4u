@@ -13,9 +13,9 @@ import {
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '../../src/services/api';
-import { useAuth } from '../../src/context/AuthContext';
-import { COLORS, SIZES } from '../../src/constants/theme';
+import { api } from '@/src/services/api';
+import { useAuth } from '@/src/context/AuthContext';
+import { COLORS, SIZES } from '@/src/constants/theme';
 
 interface ChatMessage {
   message_id: string;

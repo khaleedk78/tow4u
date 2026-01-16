@@ -17,8 +17,8 @@ import { useRouter } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
-import { api } from '../../src/services/api';
-import { COLORS, SIZES, TRUCK_TYPES } from '../../src/constants/theme';
+import { api } from '@/src/services/api';
+import { COLORS, SIZES, TRUCK_TYPES } from '@/src/constants/theme';
 
 export default function DriverOnboardingScreen() {
   const router = useRouter();

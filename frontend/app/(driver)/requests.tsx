@@ -15,8 +15,8 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { api } from '../../src/services/api';
-import { COLORS, SIZES, SERVICE_TYPES } from '../../src/constants/theme';
+import { api } from '@/src/services/api';
+import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
 
 interface ServiceRequest {
   request_id: string;
