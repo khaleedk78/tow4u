@@ -41,15 +41,13 @@ function LeftSidebar() {
 }
 
 export default function CustomerLayout() {
-  // On web, we could show a left sidebar, but for simplicity and 
-  // compatibility with Expo Router Tabs, we'll use tabBarPosition
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: COLORS.primary,
         tabBarInactiveTintColor: COLORS.textSecondary,
-        // Move tab bar to the left on web
+        // Move tab bar to the left on web, bottom on mobile
         tabBarPosition: Platform.OS === 'web' ? 'left' : 'bottom',
         tabBarStyle: Platform.OS === 'web' ? {
           backgroundColor: COLORS.surface,
@@ -61,25 +59,31 @@ export default function CustomerLayout() {
         } : {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
-          paddingBottom: 8,
+          borderTopWidth: 1,
           paddingTop: 8,
-          height: 64,
+          paddingBottom: 25, // Extra padding for home indicator
+          height: 80, // Taller to accommodate safe area
         },
         tabBarLabelStyle: Platform.OS === 'web' ? {
           fontSize: 10,
           fontWeight: '500',
           marginTop: 4,
         } : {
-          fontSize: 12,
+          fontSize: 11,
           fontWeight: '500',
+          marginTop: 2,
         },
         tabBarIconStyle: Platform.OS === 'web' ? {
           marginBottom: 0,
-        } : {},
+        } : {
+          marginTop: 4,
+        },
         tabBarItemStyle: Platform.OS === 'web' ? {
           paddingVertical: 12,
           height: 70,
-        } : {},
+        } : {
+          paddingTop: 4,
+        },
       }}
     >
       <Tabs.Screen
