@@ -327,6 +327,30 @@ export default function DriverRequestsScreen() {
           </View>
         </KeyboardAvoidingView>
       </Modal>
+
+      {/* Photo Viewer Modal */}
+      <Modal
+        visible={photoViewerVisible}
+        animationType="fade"
+        transparent={true}
+        onRequestClose={() => setPhotoViewerVisible(false)}
+      >
+        <View style={styles.photoViewerContainer}>
+          <TouchableOpacity
+            style={styles.photoViewerClose}
+            onPress={() => setPhotoViewerVisible(false)}
+          >
+            <Ionicons name="close-circle" size={36} color={COLORS.white} />
+          </TouchableOpacity>
+          {selectedPhoto && (
+            <Image
+              source={{ uri: selectedPhoto.startsWith('data:') ? selectedPhoto : `data:image/jpeg;base64,${selectedPhoto}` }}
+              style={styles.photoViewerImage}
+              resizeMode="contain"
+            />
+          )}
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
