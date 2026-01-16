@@ -1053,6 +1053,25 @@ async def get_job(job_id: str, request: Request):
     
     return job
 
+@api_router.get("/customer/jobs")
+async def get_customer_jobs(request: Request):
+    """Get all jobs for the current customer"""
+    user = await require_auth(request)
+    
+    jobs = await db.jobs.find(
+        {"customer_id": user.user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    # Enrich with request and company details
+    for job in jobs:
+        request_data = await db.service_requests.find_one({"request_id": job["request_id"]}, {"_id": 0})
+        company = await db.tow_companies.find_one({"company_id": job["company_id"]}, {"_id": 0})
+        job["request"] = request_data
+        job["company"] = company
+    
+    return jobs
+
 @api_router.put("/jobs/{job_id}/start")
 async def start_job(job_id: str, request: Request):
     """Start a job (driver)"""
