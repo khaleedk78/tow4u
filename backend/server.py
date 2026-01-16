@@ -1447,6 +1447,442 @@ async def check_service_area(request: Request):
         "max_service_radius_km": MAX_SERVICE_RADIUS_KM
     }
 
+# ============ VEHICLE PROFILES ============
+
+@api_router.get("/vehicles")
+async def get_vehicles(request: Request):
+    """Get user's saved vehicles"""
+    user = await require_auth(request)
+    vehicles = await db.vehicles.find(
+        {"user_id": user.user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(20)
+    return vehicles
+
+@api_router.post("/vehicles")
+async def create_vehicle(vehicle: VehicleCreate, request: Request):
+    """Add a new vehicle"""
+    user = await require_auth(request)
+    
+    # If this is set as default, unset other defaults
+    if vehicle.is_default:
+        await db.vehicles.update_many(
+            {"user_id": user.user_id},
+            {"$set": {"is_default": False}}
+        )
+    
+    vehicle_doc = {
+        "vehicle_id": f"veh_{uuid.uuid4().hex[:12]}",
+        "user_id": user.user_id,
+        **vehicle.dict(),
+        "created_at": datetime.now(timezone.utc),
+    }
+    
+    await db.vehicles.insert_one(vehicle_doc)
+    del vehicle_doc["_id"]
+    return vehicle_doc
+
+@api_router.put("/vehicles/{vehicle_id}")
+async def update_vehicle(vehicle_id: str, vehicle: VehicleUpdate, request: Request):
+    """Update a vehicle"""
+    user = await require_auth(request)
+    
+    update_data = {k: v for k, v in vehicle.dict().items() if v is not None}
+    
+    # If setting as default, unset others
+    if update_data.get("is_default"):
+        await db.vehicles.update_many(
+            {"user_id": user.user_id, "vehicle_id": {"$ne": vehicle_id}},
+            {"$set": {"is_default": False}}
+        )
+    
+    update_data["updated_at"] = datetime.now(timezone.utc)
+    
+    result = await db.vehicles.update_one(
+        {"vehicle_id": vehicle_id, "user_id": user.user_id},
+        {"$set": update_data}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Vehicle not found")
+    
+    return {"message": "Vehicle updated"}
+
+@api_router.delete("/vehicles/{vehicle_id}")
+async def delete_vehicle(vehicle_id: str, request: Request):
+    """Delete a vehicle"""
+    user = await require_auth(request)
+    
+    result = await db.vehicles.delete_one(
+        {"vehicle_id": vehicle_id, "user_id": user.user_id}
+    )
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Vehicle not found")
+    
+    return {"message": "Vehicle deleted"}
+
+# ============ SAVED LOCATIONS ============
+
+@api_router.get("/locations")
+async def get_saved_locations(request: Request):
+    """Get user's saved locations"""
+    user = await require_auth(request)
+    locations = await db.saved_locations.find(
+        {"user_id": user.user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(20)
+    return locations
+
+@api_router.post("/locations")
+async def create_saved_location(location: SavedLocationCreate, request: Request):
+    """Save a new location"""
+    user = await require_auth(request)
+    
+    location_doc = {
+        "location_id": f"loc_{uuid.uuid4().hex[:12]}",
+        "user_id": user.user_id,
+        **location.dict(),
+        "created_at": datetime.now(timezone.utc),
+    }
+    
+    await db.saved_locations.insert_one(location_doc)
+    del location_doc["_id"]
+    return location_doc
+
+@api_router.put("/locations/{location_id}")
+async def update_saved_location(location_id: str, location: SavedLocationUpdate, request: Request):
+    """Update a saved location"""
+    user = await require_auth(request)
+    
+    update_data = {k: v for k, v in location.dict().items() if v is not None}
+    update_data["updated_at"] = datetime.now(timezone.utc)
+    
+    result = await db.saved_locations.update_one(
+        {"location_id": location_id, "user_id": user.user_id},
+        {"$set": update_data}
+    )
+    
+    if result.modified_count == 0:
+        raise HTTPException(status_code=404, detail="Location not found")
+    
+    return {"message": "Location updated"}
+
+@api_router.delete("/locations/{location_id}")
+async def delete_saved_location(location_id: str, request: Request):
+    """Delete a saved location"""
+    user = await require_auth(request)
+    
+    result = await db.saved_locations.delete_one(
+        {"location_id": location_id, "user_id": user.user_id}
+    )
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Location not found")
+    
+    return {"message": "Location deleted"}
+
+# ============ SERVICE HISTORY & RECEIPTS ============
+
+@api_router.get("/history")
+async def get_service_history(request: Request):
+    """Get user's service history with receipts"""
+    user = await require_auth(request)
+    
+    # Get completed jobs
+    jobs = await db.jobs.find(
+        {"customer_id": user.user_id, "status": RequestStatus.COMPLETED.value},
+        {"_id": 0}
+    ).sort("completed_at", -1).to_list(50)
+    
+    # Enrich with request and company details
+    for job in jobs:
+        request_data = await db.service_requests.find_one({"request_id": job["request_id"]}, {"_id": 0})
+        company = await db.tow_companies.find_one({"company_id": job["company_id"]}, {"_id": 0})
+        rating = await db.ratings.find_one({"job_id": job["job_id"], "rater_id": user.user_id}, {"_id": 0})
+        
+        job["request"] = request_data
+        job["company"] = company
+        job["user_rating"] = rating
+        
+        # Generate receipt data
+        job["receipt"] = {
+            "receipt_id": f"RCP-{job['job_id'][-8:].upper()}",
+            "date": job.get("completed_at"),
+            "service_type": request_data.get("service_type") if request_data else None,
+            "pickup_address": request_data.get("pickup_location", {}).get("address") if request_data else None,
+            "destination_address": request_data.get("destination_location", {}).get("address") if request_data else None,
+            "company_name": company.get("business_name") if company else None,
+            "subtotal": job.get("payment_amount", 0),
+            "platform_fee": job.get("platform_commission", 0),
+            "total": job.get("payment_amount", 0),
+            "payment_status": job.get("payment_status", "completed"),
+        }
+    
+    return jobs
+
+@api_router.get("/history/{job_id}/receipt")
+async def get_receipt(job_id: str, request: Request):
+    """Get detailed receipt for a specific job"""
+    user = await require_auth(request)
+    
+    job = await db.jobs.find_one(
+        {"job_id": job_id, "customer_id": user.user_id},
+        {"_id": 0}
+    )
+    
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    request_data = await db.service_requests.find_one({"request_id": job["request_id"]}, {"_id": 0})
+    company = await db.tow_companies.find_one({"company_id": job["company_id"]}, {"_id": 0})
+    
+    return {
+        "receipt_id": f"RCP-{job['job_id'][-8:].upper()}",
+        "job_id": job_id,
+        "date": job.get("completed_at"),
+        "service_type": request_data.get("service_type") if request_data else None,
+        "pickup_address": request_data.get("pickup_location", {}).get("address") if request_data else None,
+        "destination_address": request_data.get("destination_location", {}).get("address") if request_data else None,
+        "company_name": company.get("business_name") if company else None,
+        "driver_name": job.get("driver_name"),
+        "vehicle_info": request_data.get("vehicle") if request_data else None,
+        "subtotal": job.get("payment_amount", 0),
+        "platform_fee": job.get("platform_commission", 0),
+        "total": job.get("payment_amount", 0),
+        "payment_method": "Card ending in ****",
+        "payment_status": job.get("payment_status", "completed"),
+        "started_at": job.get("started_at"),
+        "completed_at": job.get("completed_at"),
+    }
+
+# ============ LOYALTY REWARDS ============
+
+@api_router.get("/rewards")
+async def get_rewards(request: Request):
+    """Get user's loyalty points and rewards"""
+    user = await require_auth(request)
+    
+    # Get or create rewards record
+    rewards = await db.rewards.find_one({"user_id": user.user_id}, {"_id": 0})
+    
+    if not rewards:
+        rewards = {
+            "user_id": user.user_id,
+            "points": 0,
+            "lifetime_points": 0,
+            "tier": "Bronze",
+            "created_at": datetime.now(timezone.utc),
+        }
+        await db.rewards.insert_one(rewards)
+        del rewards["_id"] if "_id" in rewards else None
+    
+    # Calculate tier based on lifetime points
+    lifetime = rewards.get("lifetime_points", 0)
+    if lifetime >= 5000:
+        tier = "Platinum"
+        discount = 15
+    elif lifetime >= 2000:
+        tier = "Gold"
+        discount = 10
+    elif lifetime >= 500:
+        tier = "Silver"
+        discount = 5
+    else:
+        tier = "Bronze"
+        discount = 0
+    
+    rewards["tier"] = tier
+    rewards["discount_percent"] = discount
+    rewards["next_tier_points"] = {
+        "Bronze": 500 - lifetime,
+        "Silver": 2000 - lifetime,
+        "Gold": 5000 - lifetime,
+        "Platinum": 0
+    }.get(tier, 0)
+    
+    # Get rewards history
+    history = await db.rewards_history.find(
+        {"user_id": user.user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).limit(20).to_list(20)
+    
+    rewards["history"] = history
+    
+    return rewards
+
+@api_router.post("/rewards/earn")
+async def earn_points(request: Request):
+    """Award points for completing a job (called internally after job completion)"""
+    body = await request.json()
+    user_id = body.get("user_id")
+    points = body.get("points", 100)
+    reason = body.get("reason", "Completed service")
+    
+    if not user_id:
+        raise HTTPException(status_code=400, detail="user_id required")
+    
+    # Update rewards
+    result = await db.rewards.update_one(
+        {"user_id": user_id},
+        {
+            "$inc": {"points": points, "lifetime_points": points},
+            "$setOnInsert": {"created_at": datetime.now(timezone.utc)}
+        },
+        upsert=True
+    )
+    
+    # Add to history
+    await db.rewards_history.insert_one({
+        "user_id": user_id,
+        "points": points,
+        "type": "earned",
+        "reason": reason,
+        "created_at": datetime.now(timezone.utc),
+    })
+    
+    return {"message": f"Earned {points} points", "points_earned": points}
+
+@api_router.post("/rewards/redeem")
+async def redeem_points(request: Request):
+    """Redeem points for a discount"""
+    user = await require_auth(request)
+    body = await request.json()
+    points_to_redeem = body.get("points", 100)
+    
+    rewards = await db.rewards.find_one({"user_id": user.user_id})
+    
+    if not rewards or rewards.get("points", 0) < points_to_redeem:
+        raise HTTPException(status_code=400, detail="Insufficient points")
+    
+    # 100 points = $5 discount
+    discount_value = (points_to_redeem / 100) * 5
+    
+    # Deduct points
+    await db.rewards.update_one(
+        {"user_id": user.user_id},
+        {"$inc": {"points": -points_to_redeem}}
+    )
+    
+    # Add to history
+    await db.rewards_history.insert_one({
+        "user_id": user.user_id,
+        "points": -points_to_redeem,
+        "type": "redeemed",
+        "reason": f"Redeemed for ${discount_value:.2f} discount",
+        "created_at": datetime.now(timezone.utc),
+    })
+    
+    return {
+        "message": f"Redeemed {points_to_redeem} points for ${discount_value:.2f} discount",
+        "discount_value": discount_value,
+        "points_redeemed": points_to_redeem
+    }
+
+# ============ EMERGENCY SOS ============
+
+@api_router.post("/emergency/sos")
+async def emergency_sos(sos: EmergencySOS, request: Request):
+    """Send emergency SOS - creates urgent request and notifies all nearby drivers"""
+    user = await require_auth(request)
+    
+    # Create emergency service request
+    request_id = f"sos_{uuid.uuid4().hex[:12]}"
+    
+    # Get vehicle info if provided
+    vehicle_info = None
+    if sos.vehicle_id:
+        vehicle_info = await db.vehicles.find_one({"vehicle_id": sos.vehicle_id}, {"_id": 0})
+    
+    service_request = {
+        "request_id": request_id,
+        "customer_id": user.user_id,
+        "customer_name": user.name,
+        "service_type": "emergency",
+        "is_emergency": True,
+        "pickup_location": {
+            "lat": sos.lat,
+            "lng": sos.lng,
+            "address": "Emergency Location"
+        },
+        "notes": sos.message or "EMERGENCY SOS - Immediate assistance needed!",
+        "vehicle": vehicle_info,
+        "photos": [],
+        "status": RequestStatus.PENDING.value,
+        "created_at": datetime.now(timezone.utc),
+    }
+    
+    await db.service_requests.insert_one(service_request)
+    
+    # Find all online drivers within 50km for emergency
+    online_companies = await db.tow_companies.find(
+        {"status": CompanyStatus.APPROVED.value, "is_online": True},
+        {"_id": 0}
+    ).to_list(100)
+    
+    notified_count = 0
+    for company in online_companies:
+        if company.get("location"):
+            distance = calculate_distance_km(
+                sos.lat, sos.lng,
+                company["location"]["lat"], company["location"]["lng"]
+            )
+            if distance <= 50:  # 50km radius for emergencies
+                # Send notification to driver
+                await manager.send_to_user(company["user_id"], {
+                    "type": "emergency_sos",
+                    "request_id": request_id,
+                    "message": "🚨 EMERGENCY SOS - Customer needs immediate help!",
+                    "location": {"lat": sos.lat, "lng": sos.lng},
+                    "distance_km": round(distance, 1),
+                })
+                notified_count += 1
+    
+    return {
+        "message": "Emergency SOS sent!",
+        "request_id": request_id,
+        "drivers_notified": notified_count,
+        "instructions": "Stay safe! Help is on the way. Drivers in your area have been notified."
+    }
+
+# ============ PUSH NOTIFICATION REGISTRATION ============
+
+@api_router.post("/notifications/register")
+async def register_push_token(request: Request):
+    """Register device push notification token"""
+    user = await require_auth(request)
+    body = await request.json()
+    token = body.get("token")
+    platform = body.get("platform", "unknown")  # ios, android, web
+    
+    if not token:
+        raise HTTPException(status_code=400, detail="Token required")
+    
+    # Store push token
+    await db.push_tokens.update_one(
+        {"user_id": user.user_id},
+        {
+            "$set": {
+                "token": token,
+                "platform": platform,
+                "updated_at": datetime.now(timezone.utc)
+            },
+            "$setOnInsert": {"created_at": datetime.now(timezone.utc)}
+        },
+        upsert=True
+    )
+    
+    return {"message": "Push token registered"}
+
+@api_router.delete("/notifications/unregister")
+async def unregister_push_token(request: Request):
+    """Unregister device push notification token"""
+    user = await require_auth(request)
+    
+    await db.push_tokens.delete_one({"user_id": user.user_id})
+    
+    return {"message": "Push token unregistered"}
+
 # ============ WEBSOCKET ENDPOINT ============
 
 @app.websocket("/api/ws/notifications")
