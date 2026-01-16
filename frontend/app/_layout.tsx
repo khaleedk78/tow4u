@@ -26,7 +26,11 @@ export default function RootLayout() {
   // On web, wrap in a phone-sized container for better preview
   if (Platform.OS === 'web') {
     return (
-      <View style={styles.webContainer}>
+      <View 
+        style={styles.webContainer}
+        // @ts-ignore - web-specific style
+        nativeID="app-container"
+      >
         <View style={styles.phoneFrame}>
           {content}
         </View>
@@ -41,17 +45,15 @@ const styles = StyleSheet.create({
   webContainer: {
     flex: 1,
     backgroundColor: '#1a1a2e',
+    alignItems: 'flex-start',
+    justifyContent: 'flex-start',
+    paddingLeft: 40,
+    paddingTop: 20,
     minHeight: '100vh',
-    position: 'relative',
   },
   phoneFrame: {
-    position: 'absolute',
-    left: 40,
-    top: '50%',
-    transform: [{ translateY: -422 }], // Half of 844
     width: 390,
-    height: 844,
-    maxHeight: '95vh',
+    height: 750,
     backgroundColor: '#fff',
     borderRadius: 40,
     overflow: 'hidden',
