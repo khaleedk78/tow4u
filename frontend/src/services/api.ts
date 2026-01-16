@@ -1,6 +1,5 @@
 import axios from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
 // Get the backend URL from environment
@@ -9,11 +8,16 @@ const getBaseUrl = () => {
     return '/api';
   }
   
-  // For mobile, use the EXPO_PUBLIC_API_URL or construct from proxy URL
-  const backendUrl = Constants.expoConfig?.extra?.EXPO_BACKEND_URL || 
-                     process.env.EXPO_PUBLIC_API_URL ||
-                     'http://localhost:8001';
-  return `${backendUrl}/api`;
+  // For mobile, use EXPO_PUBLIC_BACKEND_URL from .env
+  const backendUrl = process.env.EXPO_PUBLIC_BACKEND_URL;
+  console.log('[API] Mobile backend URL:', backendUrl);
+  
+  if (backendUrl) {
+    return `${backendUrl}/api`;
+  }
+  
+  // Fallback - should not reach here in production
+  return 'http://localhost:8001/api';
 };
 
 export const api = axios.create({
