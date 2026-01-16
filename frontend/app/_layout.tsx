@@ -4,9 +4,11 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AuthProvider } from '@/src/context/AuthContext';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { Platform, View, StyleSheet } from 'react-native';
+import { Platform, View, StyleSheet, useWindowDimensions } from 'react-native';
 
 export default function RootLayout() {
+  const { height: windowHeight } = useWindowDimensions();
+  
   const content = (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
@@ -25,13 +27,12 @@ export default function RootLayout() {
 
   // On web, wrap in a phone-sized container for better preview
   if (Platform.OS === 'web') {
+    // Calculate phone height to fit in viewport with padding
+    const phoneHeight = Math.min(750, windowHeight - 40);
+    
     return (
-      <View 
-        style={styles.webContainer}
-        // @ts-ignore - web-specific style
-        nativeID="app-container"
-      >
-        <View style={styles.phoneFrame}>
+      <View style={styles.webContainer}>
+        <View style={[styles.phoneFrame, { height: phoneHeight }]}>
           {content}
         </View>
       </View>
@@ -45,15 +46,12 @@ const styles = StyleSheet.create({
   webContainer: {
     flex: 1,
     backgroundColor: '#1a1a2e',
-    alignItems: 'flex-start',
-    justifyContent: 'flex-start',
-    paddingLeft: 40,
-    paddingTop: 20,
-    minHeight: '100vh',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 20,
   },
   phoneFrame: {
     width: 390,
-    height: 750,
     backgroundColor: '#fff',
     borderRadius: 40,
     overflow: 'hidden',
