@@ -28,6 +28,7 @@ export const api = axios.create({
 api.interceptors.request.use(async (config) => {
   try {
     const token = await AsyncStorage.getItem('session_token');
+    console.log('API Request - Token found:', token ? 'yes' : 'no');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
