@@ -115,7 +115,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         // Use the full origin (includes protocol and host)
-        redirectUrl = window.location.origin + '/';
+        // If we're on localhost, try to use the preview URL instead
+        const origin = window.location.origin;
+        if (origin.includes('localhost') || origin.includes('127.0.0.1')) {
+          // We're in local dev mode, but redirect should go to the preview URL for proper auth
+          // Try to get from environment or use current origin
+          const previewUrl = process.env.EXPO_PUBLIC_BACKEND_URL || origin;
+          redirectUrl = previewUrl + '/';
+        } else {
+          redirectUrl = origin + '/';
+        }
         console.log('Web redirect URL:', redirectUrl);
       } else {
         redirectUrl = Linking.createURL('/');
