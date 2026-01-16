@@ -79,10 +79,11 @@ export default function CustomerProfileScreen() {
     },
     {
       id: 'driver',
-      title: 'Become a Driver',
-      icon: 'car-sport',
-      subtitle: 'Register your tow company',
+      title: 'Switch to Driver Mode',
+      icon: 'swap-horizontal',
+      subtitle: 'View and respond to service requests',
       onPress: handleSwitchToDriver,
+      highlight: true,
     },
     {
       id: 'help',
