@@ -31,24 +31,30 @@ export const api = axios.create({
 // Add auth token to requests
 api.interceptors.request.use(async (config) => {
   try {
+    console.log('[API Interceptor] Processing request to:', config.url);
+    
     let token = await AsyncStorage.getItem('session_token');
+    console.log('[API Interceptor] Token from AsyncStorage:', token ? 'found (length: ' + token.length + ')' : 'NOT FOUND');
     
     // Fallback: check cookie on web
     if (!token && Platform.OS === 'web' && typeof document !== 'undefined') {
       const cookieMatch = document.cookie.match(/tow4u_token=([^;]+)/);
       if (cookieMatch) {
         token = cookieMatch[1];
+        console.log('[API Interceptor] Token from cookie:', 'found (length: ' + token.length + ')');
         // Re-save to AsyncStorage
         await AsyncStorage.setItem('session_token', token);
       }
     }
     
-    console.log('API Request - Token found:', token ? 'yes' : 'no');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+      console.log('[API Interceptor] Authorization header set');
+    } else {
+      console.log('[API Interceptor] NO TOKEN - request will be unauthenticated');
     }
   } catch (error) {
-    console.log('Error getting token:', error);
+    console.error('[API Interceptor] Error getting token:', error);
   }
   return config;
 });
