@@ -114,7 +114,7 @@ export default function RequestDetailsScreen() {
                   {
                     text: 'Track Job',
                     onPress: () => router.push({
-                      pathname: '/job-tracking' as any,
+                      pathname: 'job-tracking',
                       params: { jobId: response.data.job_id },
                     }),
                   },
