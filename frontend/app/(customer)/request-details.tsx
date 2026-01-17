@@ -341,7 +341,7 @@ export default function RequestDetailsScreen() {
               onPress={() => {
                 // Find the job ID - in production, this would come from the API
                 router.push({
-                  pathname: '/(customer)/job-tracking',
+                  pathname: '/job-tracking' as any,
                   params: { requestId: request.request_id },
                 });
               }}
