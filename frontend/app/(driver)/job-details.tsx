@@ -86,10 +86,10 @@ export default function DriverJobDetailsScreen() {
         },
       });
       
-      console.log('[Location] Update sent successfully');
+      console.log('[Location] Update sent successfully:', location.coords.latitude, location.coords.longitude);
     } catch (error: any) {
       console.error('[Location] Failed to send location update:', error?.response?.data || error?.message);
-      Alert.alert('Location Error', 'Failed to send location to customer');
+      // Don't show alert for every failed update, just log it
     }
   };
 
