@@ -9,20 +9,12 @@ import {
   Alert,
   Platform,
   ScrollView,
+  Dimensions,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, REQUEST_STATUS } from '@/src/constants/theme';
-
-// Conditional import for MapView (mobile only)
-let MapView: any = null;
-let Marker: any = null;
-if (Platform.OS !== 'web') {
-  const RNMaps = require('react-native-maps');
-  MapView = RNMaps.default;
-  Marker = RNMaps.Marker;
-}
 
 export default function JobTrackingScreen() {
   const router = useRouter();
