@@ -281,7 +281,7 @@ export default function DriverJobDetailsScreen() {
             </View>
             <TouchableOpacity
               style={styles.navigateButton}
-              onPress={() => Alert.alert('Navigation', 'Opening maps for navigation')}
+              onPress={handleNavigateToPickup}
             >
               <Ionicons name="navigate" size={18} color={COLORS.white} />
               <Text style={styles.navigateButtonText}>Navigate</Text>
@@ -299,6 +299,13 @@ export default function DriverJobDetailsScreen() {
                   {job.request.destination_location.address || 'Destination set'}
                 </Text>
               </View>
+              <TouchableOpacity
+                style={[styles.navigateButton, { backgroundColor: COLORS.success }]}
+                onPress={handleNavigateToDestination}
+              >
+                <Ionicons name="navigate" size={18} color={COLORS.white} />
+                <Text style={styles.navigateButtonText}>Navigate</Text>
+              </TouchableOpacity>
             </View>
           </View>
         )}
