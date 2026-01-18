@@ -420,7 +420,7 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
 
 const styles = StyleSheet.create({
   container: {
-    height: 300,
+    height: 450,
     borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: COLORS.surface,
