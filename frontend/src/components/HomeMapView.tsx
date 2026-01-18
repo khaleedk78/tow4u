@@ -57,6 +57,12 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
         if (onLocationChange) {
           onLocationChange(data.lat, data.lng);
         }
+        // Check if moved from original location
+        const distance = Math.sqrt(
+          Math.pow(data.lat - originalLocation.current.lat, 2) + 
+          Math.pow(data.lng - originalLocation.current.lng, 2)
+        );
+        setHasMovedFromOriginal(distance > 0.0001);
       } else if (data.type === 'dragStart') {
         setIsDragging(true);
       } else if (data.type === 'dragEnd') {
@@ -65,6 +71,39 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
     } catch (e) {
       console.log('WebView message parse error:', e);
     }
+  };
+
+  // Recenter map to original GPS location
+  const handleRecenter = () => {
+    const { lat, lng } = originalLocation.current;
+    
+    // For WebView-based map, inject JavaScript to recenter
+    if (webViewRef.current) {
+      webViewRef.current.injectJavaScript(`
+        map.setView([${lat}, ${lng}], 17, { animate: true, duration: 0.5 });
+        true;
+      `);
+    }
+    
+    // For native MapView
+    if (mapRef.current) {
+      mapRef.current.animateToRegion({
+        latitude: lat,
+        longitude: lng,
+        latitudeDelta: 0.004,
+        longitudeDelta: 0.004,
+      }, 500);
+    }
+    
+    // Notify parent
+    if (onLocationChange) {
+      onLocationChange(lat, lng);
+    }
+    if (onRecenter) {
+      onRecenter();
+    }
+    
+    setHasMovedFromOriginal(false);
   };
 
   // Uber-style map HTML with fixed center pin and draggable map
