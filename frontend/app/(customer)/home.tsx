@@ -16,6 +16,7 @@ import { useAuth } from '@/src/context/AuthContext';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BrandHeader } from '@/src/components/BrandHeader';
 
 export default function CustomerHomeScreen() {
   const router = useRouter();
