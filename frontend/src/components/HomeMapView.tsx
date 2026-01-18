@@ -359,8 +359,19 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
           onMessage={handleWebViewMessage}
           javaScriptEnabled={true}
           domStorageEnabled={true}
-          scalesPageToFit={true}
+          scalesPageToFit={false}
           bounces={false}
+          overScrollMode="never"
+          showsHorizontalScrollIndicator={false}
+          showsVerticalScrollIndicator={false}
+          nestedScrollEnabled={true}
+          setBuiltInZoomControls={false}
+          setDisplayZoomControls={false}
+          allowsInlineMediaPlayback={true}
+          mediaPlaybackRequiresUserAction={false}
+          originWhitelist={['*']}
+          mixedContentMode="compatibility"
+          androidLayerType="hardware"
         />
         {!webMapLoaded && (
           <View style={styles.loadingOverlay}>
@@ -370,7 +381,7 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
         {/* Instruction overlay */}
         <View style={styles.instructionOverlay}>
           <Text style={styles.instructionTitle}>Set your pickup spot</Text>
-          <Text style={styles.instructionSubtitle}>Drag map to move pin</Text>
+          <Text style={styles.instructionSubtitle}>Pinch to zoom • Drag to move</Text>
         </View>
       </View>
     );
