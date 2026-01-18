@@ -44,37 +44,46 @@ export default function CustomerHomeScreen() {
         return;
       }
 
-      console.log('[Location] Getting current position...');
+      console.log('[Location] Getting precise position (like Uber)...');
       
-      // Use a timeout and lower accuracy for faster response
-      const loc = await Promise.race([
-        Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Low, // Lower accuracy for faster response
-        }),
-        new Promise<never>((_, reject) => 
-          setTimeout(() => reject(new Error('Location timeout')), 10000)
-        ),
-      ]);
+      // Use HIGH ACCURACY for precise location (like Uber)
+      const loc = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.BestForNavigation, // Highest accuracy
+        timeInterval: 1000,
+        distanceInterval: 0,
+      });
       
-      console.log('[Location] Got position:', loc.coords.latitude, loc.coords.longitude);
+      console.log('[Location] Got precise position:', loc.coords.latitude, loc.coords.longitude);
+      console.log('[Location] Accuracy:', loc.coords.accuracy, 'meters');
       setLocation(loc);
 
-      // Get address
+      // Get detailed address
       try {
-        const [addr] = await Location.reverseGeocodeAsync({
+        const addresses = await Location.reverseGeocodeAsync({
           latitude: loc.coords.latitude,
           longitude: loc.coords.longitude,
         });
-        if (addr) {
-          const formattedAddress = `${addr.street || ''} ${addr.city || ''}, ${addr.region || ''}`.trim();
-          setAddress(formattedAddress || 'Location detected');
-          console.log('[Location] Address:', formattedAddress);
+        
+        if (addresses && addresses.length > 0) {
+          const addr = addresses[0];
+          const parts = [];
+          
+          // Build detailed address (like Uber)
+          if (addr.streetNumber) parts.push(addr.streetNumber);
+          if (addr.street) parts.push(addr.street);
+          if (addr.city) parts.push(addr.city);
+          if (addr.region) parts.push(addr.region);
+          if (addr.postalCode) parts.push(addr.postalCode);
+          
+          const formattedAddress = parts.join(', ') || 'Location detected';
+          setAddress(formattedAddress);
+          console.log('[Location] Precise address:', formattedAddress);
         } else {
           setAddress('Location detected');
         }
       } catch (geocodeError) {
         console.log('[Location] Geocode error, using coordinates');
-        setAddress(`${loc.coords.latitude.toFixed(4)}, ${loc.coords.longitude.toFixed(4)}`);
+        setAddress(`${loc.coords.latitude.toFixed(6)}, ${loc.coords.longitude.toFixed(6)}`);
       }
 
       // Check service area
