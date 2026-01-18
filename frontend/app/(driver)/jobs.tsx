@@ -220,6 +220,7 @@ export default function DriverJobsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <BrandHeader />
       <View style={styles.header}>
         <Text style={styles.title}>My Jobs</Text>
       </View>
