@@ -4,6 +4,7 @@ import * as Linking from 'expo-linking';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Platform } from 'react-native';
 import { api } from '../services/api';
+import { registerForPushNotifications } from '../services/pushNotifications';
 
 // Warm up browser for faster auth on mobile
 WebBrowser.maybeCompleteAuthSession();
