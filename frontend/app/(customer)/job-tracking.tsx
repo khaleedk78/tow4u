@@ -136,56 +136,23 @@ export default function JobTrackingScreen() {
       </View>
 
       <ScrollView style={styles.content}>
-        {/* Live Tracking Display */}
+        {/* Live Tracking Map */}
         <View style={styles.mapArea}>
-          <View style={styles.mapContent}>
-            {driverLocation ? (
-              <>
-                <View style={styles.trackingHeader}>
-                  <View style={styles.liveIndicator}>
-                    <View style={styles.liveDot} />
-                    <Text style={styles.liveText}>LIVE TRACKING</Text>
-                  </View>
-                </View>
-                
-                <View style={styles.locationGrid}>
-                  <View style={styles.locationItem}>
-                    <View style={styles.customerMarkerDisplay}>
-                      <Ionicons name="person" size={24} color={COLORS.white} />
-                    </View>
-                    <Text style={styles.locationRole}>You</Text>
-                    <Text style={styles.locationCoords}>
-                      {job?.request?.pickup_location?.lat?.toFixed(4)}, {job?.request?.pickup_location?.lng?.toFixed(4)}
-                    </Text>
-                  </View>
-                  
-                  <View style={styles.distanceConnector}>
-                    <Ionicons name="arrow-forward" size={24} color={COLORS.primary} />
-                  </View>
-                  
-                  <View style={styles.locationItem}>
-                    <View style={styles.driverMarkerLarge}>
-                      <Ionicons name="car-sport" size={32} color={COLORS.white} />
-                    </View>
-                    <Text style={styles.locationRole}>Driver</Text>
-                    <Text style={styles.locationCoords}>
-                      {driverLocation.lat.toFixed(4)}, {driverLocation.lng.toFixed(4)}
-                    </Text>
-                  </View>
-                </View>
-                
-                <Text style={styles.trackingNote}>
-                  📍 Driver location updates every 10 seconds
-                </Text>
-              </>
-            ) : (
-              <>
-                <Ionicons name="navigate-circle" size={60} color={COLORS.primary} />
-                <Text style={styles.waitingText}>Waiting for driver location...</Text>
-                <Text style={styles.waitingSubtext}>Location updates will appear here</Text>
-              </>
-            )}
-          </View>
+          {job?.request?.pickup_location ? (
+            <LiveTrackingMap
+              customerLocation={{
+                lat: job.request.pickup_location.lat,
+                lng: job.request.pickup_location.lng,
+              }}
+              driverLocation={driverLocation}
+              customerAddress={job.request.pickup_location.address}
+            />
+          ) : (
+            <View style={styles.mapContent}>
+              <ActivityIndicator size="large" color={COLORS.primary} />
+              <Text style={styles.waitingText}>Loading map...</Text>
+            </View>
+          )}
         </View>
 
         {/* Status Card */}
