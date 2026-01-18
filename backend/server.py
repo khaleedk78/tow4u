@@ -313,6 +313,39 @@ class ChatMessageCreate(BaseModel):
     job_id: str
     message: str
 
+# Promo Code Models
+class PromoCode(BaseModel):
+    code: str
+    discount_percent: int = Field(ge=1, le=100)
+    discount_max: Optional[float] = None  # Maximum discount amount
+    min_order: Optional[float] = None  # Minimum order value
+    usage_limit: Optional[int] = None  # Max number of uses
+    times_used: int = 0
+    valid_from: Optional[datetime] = None
+    valid_until: Optional[datetime] = None
+    is_active: bool = True
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class PromoCodeCreate(BaseModel):
+    code: str
+    discount_percent: int = Field(ge=1, le=100)
+    discount_max: Optional[float] = None
+    min_order: Optional[float] = None
+    usage_limit: Optional[int] = None
+    valid_until: Optional[datetime] = None
+
+class PromoCodeValidate(BaseModel):
+    code: str
+    order_amount: float
+
+class PromoCodeResponse(BaseModel):
+    valid: bool
+    code: Optional[str] = None
+    discount_percent: Optional[int] = None
+    discount_amount: Optional[float] = None
+    final_amount: Optional[float] = None
+    message: str
+
 # Winnipeg center coordinates
 WINNIPEG_CENTER = {"lat": 49.8951, "lng": -97.1384}
 MAX_SERVICE_RADIUS_KM = 100
