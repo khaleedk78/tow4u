@@ -278,18 +278,37 @@ export default function JobTrackingScreen() {
           )}
         </View>
 
-        {job.status === 'completed' && (
+        {job.status === 'completed' && !hasReviewed && (
           <TouchableOpacity
             style={styles.rateButton}
-            onPress={() => Alert.alert('Rate Service', 'Rating feature coming soon!')}
+            onPress={() => setShowReviewModal(true)}
           >
             <Ionicons name="star" size={20} color={COLORS.white} />
             <Text style={styles.rateButtonText}>Rate Your Experience</Text>
           </TouchableOpacity>
         )}
 
+        {job.status === 'completed' && hasReviewed && (
+          <View style={styles.reviewedBadge}>
+            <Ionicons name="checkmark-circle" size={20} color={COLORS.success} />
+            <Text style={styles.reviewedText}>Thank you for your review!</Text>
+          </View>
+        )}
+
         <View style={{ height: 40 }} />
       </ScrollView>
+
+      {/* Review Modal */}
+      <ReviewModal
+        visible={showReviewModal}
+        onClose={() => setShowReviewModal(false)}
+        onSuccess={() => {
+          setShowReviewModal(false);
+          setHasReviewed(true);
+        }}
+        jobId={job?.job_id || ''}
+        companyName={job?.company?.business_name || job?.company_name || 'the service provider'}
+      />
     </SafeAreaView>
   );
 }
