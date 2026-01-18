@@ -231,6 +231,8 @@ export default function CustomerHomeScreen() {
               latitude={location.coords.latitude}
               longitude={location.coords.longitude}
               address={address}
+              onLocationChange={handleLocationChange}
+              editable={true}
             />
           </View>
         )}
