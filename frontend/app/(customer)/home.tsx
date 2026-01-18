@@ -170,9 +170,10 @@ export default function CustomerHomeScreen() {
 
   return (
     <SafeAreaView style={styles.container} edges={['bottom']}>
+      <BrandHeader />
       <ScrollView 
         style={styles.scrollView} 
-        contentContainerStyle={{ paddingTop: insets.top }}
+        contentContainerStyle={{ paddingTop: 8 }}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
