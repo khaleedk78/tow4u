@@ -1400,6 +1400,205 @@ async def create_rating(request: Request):
     
     return {**rating, "_id": None}
 
+# ============ PUSH NOTIFICATION ENDPOINTS ============
+
+@api_router.post("/push-tokens")
+async def register_push_token(request: Request):
+    """Register user's push notification token"""
+    user = await get_current_user(request)
+    body = await request.json()
+    
+    expo_push_token = body.get("expo_push_token")
+    device_type = body.get("device_type", "unknown")
+    
+    if not expo_push_token:
+        raise HTTPException(status_code=400, detail="Push token is required")
+    
+    # Update or create push token record
+    await db.push_tokens.update_one(
+        {"user_id": user.user_id},
+        {"$set": {
+            "user_id": user.user_id,
+            "expo_push_token": expo_push_token,
+            "device_type": device_type,
+            "updated_at": datetime.now(timezone.utc)
+        }},
+        upsert=True
+    )
+    
+    return {"message": "Push token registered successfully"}
+
+async def send_push_notification(user_id: str, title: str, body: str, data: dict = None):
+    """Send push notification to a user"""
+    try:
+        token_doc = await db.push_tokens.find_one({"user_id": user_id}, {"_id": 0})
+        if not token_doc:
+            logger.info(f"No push token for user {user_id}")
+            return
+        
+        expo_push_token = token_doc.get("expo_push_token")
+        if not expo_push_token or not expo_push_token.startswith("ExponentPushToken"):
+            logger.info(f"Invalid push token for user {user_id}")
+            return
+        
+        # Send notification via Expo Push API
+        async with httpx.AsyncClient() as client:
+            response = await client.post(
+                "https://exp.host/--/api/v2/push/send",
+                json={
+                    "to": expo_push_token,
+                    "title": title,
+                    "body": body,
+                    "data": data or {},
+                    "sound": "default",
+                    "priority": "high"
+                }
+            )
+            
+            if response.status_code == 200:
+                logger.info(f"Push notification sent to {user_id}")
+            else:
+                logger.error(f"Failed to send push notification: {response.text}")
+    except Exception as e:
+        logger.error(f"Error sending push notification: {str(e)}")
+
+# ============ REVIEW ENDPOINTS ============
+
+@api_router.post("/reviews")
+async def create_review(request: Request):
+    """Create a review for a completed job"""
+    user = await get_current_user(request)
+    body = await request.json()
+    
+    job_id = body.get("job_id")
+    rating = body.get("rating")
+    comment = body.get("comment", "")
+    photos = body.get("photos", [])
+    
+    if not job_id or not rating:
+        raise HTTPException(status_code=400, detail="Job ID and rating are required")
+    
+    if not (1 <= rating <= 5):
+        raise HTTPException(status_code=400, detail="Rating must be between 1 and 5")
+    
+    # Verify job exists and belongs to user
+    job = await db.jobs.find_one({"job_id": job_id}, {"_id": 0})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    # For customers, check if they created the request
+    service_request = await db.service_requests.find_one({"request_id": job["request_id"]}, {"_id": 0})
+    if not service_request or service_request["customer_id"] != user.user_id:
+        raise HTTPException(status_code=403, detail="Not authorized to review this job")
+    
+    if job["status"] != RequestStatus.COMPLETED.value:
+        raise HTTPException(status_code=400, detail="Can only review completed jobs")
+    
+    # Check if already reviewed
+    existing_review = await db.reviews.find_one({"job_id": job_id}, {"_id": 0})
+    if existing_review:
+        raise HTTPException(status_code=400, detail="Job already reviewed")
+    
+    review_id = f"review_{uuid.uuid4().hex[:12]}"
+    review = {
+        "review_id": review_id,
+        "job_id": job_id,
+        "company_id": job["company_id"],
+        "customer_id": user.user_id,
+        "customer_name": user.name,
+        "rating": rating,
+        "comment": comment,
+        "photos": photos,
+        "company_response": None,
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": None
+    }
+    
+    await db.reviews.insert_one(review)
+    
+    # Update job with rating
+    await db.jobs.update_one(
+        {"job_id": job_id},
+        {"$set": {"rating": rating}}
+    )
+    
+    # Recalculate company average rating
+    company_reviews = await db.reviews.find({"company_id": job["company_id"]}, {"_id": 0}).to_list(1000)
+    if company_reviews:
+        avg_rating = sum(r["rating"] for r in company_reviews) / len(company_reviews)
+        await db.tow_companies.update_one(
+            {"company_id": job["company_id"]},
+            {"$set": {"rating": round(avg_rating, 1)}}
+        )
+    
+    # Get company info for notification
+    company = await db.tow_companies.find_one({"company_id": job["company_id"]}, {"_id": 0})
+    
+    # Send push notification to driver
+    if company:
+        await send_push_notification(
+            company["user_id"],
+            f"New {rating}-Star Review!",
+            f"{user.name}: {comment[:50] if comment else 'No comment'}"
+        )
+    
+    return serialize_doc(review)
+
+@api_router.get("/reviews/company/{company_id}")
+async def get_company_reviews(company_id: str):
+    """Get all reviews for a company"""
+    reviews = await db.reviews.find(
+        {"company_id": company_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    return [serialize_doc(r) for r in reviews]
+
+@api_router.get("/reviews/job/{job_id}")
+async def get_job_review(job_id: str):
+    """Get review for a specific job"""
+    review = await db.reviews.find_one({"job_id": job_id}, {"_id": 0})
+    if not review:
+        return None
+    return serialize_doc(review)
+
+@api_router.post("/reviews/{review_id}/respond")
+async def respond_to_review(review_id: str, request: Request):
+    """Company responds to a review"""
+    user = await require_driver(request)
+    body = await request.json()
+    
+    response_text = body.get("response_text")
+    if not response_text:
+        raise HTTPException(status_code=400, detail="Response text is required")
+    
+    review = await db.reviews.find_one({"review_id": review_id}, {"_id": 0})
+    if not review:
+        raise HTTPException(status_code=404, detail="Review not found")
+    
+    # Verify company owns this review
+    company = await db.tow_companies.find_one({"user_id": user.user_id}, {"_id": 0})
+    if not company or company["company_id"] != review["company_id"]:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    await db.reviews.update_one(
+        {"review_id": review_id},
+        {"$set": {
+            "company_response": response_text,
+            "response_at": datetime.now(timezone.utc),
+            "updated_at": datetime.now(timezone.utc)
+        }}
+    )
+    
+    # Notify customer
+    await send_push_notification(
+        review["customer_id"],
+        f"{company['business_name']} Responded",
+        response_text[:100]
+    )
+    
+    return {"message": "Response added successfully"}
+
 # ============ ADMIN ENDPOINTS ============
 
 @api_router.get("/admin/companies")
