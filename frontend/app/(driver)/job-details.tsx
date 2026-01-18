@@ -144,6 +144,65 @@ export default function DriverJobDetailsScreen() {
     };
   };
 
+  // Open maps app for navigation
+  const openNavigation = (lat: number, lng: number, label?: string) => {
+    const destination = `${lat},${lng}`;
+    const encodedLabel = encodeURIComponent(label || 'Destination');
+    
+    // Different URL schemes for different platforms
+    const scheme = Platform.select({
+      ios: 'maps:',
+      android: 'geo:',
+      default: 'https://www.google.com/maps/dir/?api=1&destination=',
+    });
+
+    let url: string;
+    
+    if (Platform.OS === 'ios') {
+      // Apple Maps with option to use Google Maps if installed
+      url = `maps:?daddr=${destination}&dirflg=d`;
+    } else if (Platform.OS === 'android') {
+      // Google Maps on Android
+      url = `google.navigation:q=${destination}&mode=d`;
+    } else {
+      // Web fallback
+      url = `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+    }
+
+    Linking.canOpenURL(url)
+      .then((supported) => {
+        if (supported) {
+          return Linking.openURL(url);
+        } else {
+          // Fallback to Google Maps web URL
+          const webUrl = `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
+          return Linking.openURL(webUrl);
+        }
+      })
+      .catch((err) => {
+        console.error('Navigation error:', err);
+        Alert.alert('Error', 'Unable to open maps. Please try again.');
+      });
+  };
+
+  const handleNavigateToPickup = () => {
+    const pickup = job?.request?.pickup_location;
+    if (pickup?.lat && pickup?.lng) {
+      openNavigation(pickup.lat, pickup.lng, pickup.address || 'Pickup Location');
+    } else {
+      Alert.alert('Error', 'Pickup location coordinates not available');
+    }
+  };
+
+  const handleNavigateToDestination = () => {
+    const dest = job?.request?.destination_location;
+    if (dest?.lat && dest?.lng) {
+      openNavigation(dest.lat, dest.lng, dest.address || 'Destination');
+    } else {
+      Alert.alert('Error', 'Destination coordinates not available');
+    }
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
