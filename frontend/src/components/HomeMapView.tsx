@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, StyleSheet, Platform, ActivityIndicator, Text, TouchableOpacity } from 'react-native';
-import { COLORS, SIZES } from '@/src/constants/theme';
-import { WebView } from 'react-native-webview';
+import { COLORS } from '@/src/constants/theme';
 import { Ionicons } from '@expo/vector-icons';
 
 interface HomeMapViewProps {
@@ -10,520 +9,176 @@ interface HomeMapViewProps {
   address?: string;
   onLocationChange?: (lat: number, lng: number) => void;
   editable?: boolean;
-  onRecenter?: () => void;
 }
 
-// Dynamically import MapView only on native platforms
+// Import MapView for native platforms
 let MapView: any = null;
-let Marker: any = null;
+let PROVIDER_GOOGLE: any = null;
 
 if (Platform.OS !== 'web') {
   try {
-    const Maps = require('react-native-maps');
-    MapView = Maps.default;
-    Marker = Maps.Marker;
+    const RNMaps = require('react-native-maps');
+    MapView = RNMaps.default;
+    PROVIDER_GOOGLE = RNMaps.PROVIDER_GOOGLE;
   } catch (e) {
-    console.log('[HomeMapView] react-native-maps not available');
+    console.log('[HomeMapView] react-native-maps not available:', e);
   }
 }
 
-export function HomeMapView({ latitude, longitude, address, onLocationChange, editable = true, onRecenter }: HomeMapViewProps) {
-  const [mapReady, setMapReady] = useState(false);
-  const [webMapLoaded, setWebMapLoaded] = useState(false);
-  const [isDragging, setIsDragging] = useState(false);
-  const [hasMovedFromOriginal, setHasMovedFromOriginal] = useState(false);
+export function HomeMapView({ 
+  latitude, 
+  longitude, 
+  address, 
+  onLocationChange, 
+  editable = true 
+}: HomeMapViewProps) {
   const mapRef = useRef<any>(null);
-  const webViewRef = useRef<any>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [currentLocation, setCurrentLocation] = useState({ lat: latitude, lng: longitude });
+  const [hasMovedFromOriginal, setHasMovedFromOriginal] = useState(false);
   
-  // Store original location for recenter
+  // Store original GPS location
   const originalLocation = useRef({ lat: latitude, lng: longitude });
-  
-  // Update original location when props change significantly (new GPS fix)
+
+  // Update original location only when GPS gives a significantly new position
   useEffect(() => {
-    const distance = Math.sqrt(
-      Math.pow(latitude - originalLocation.current.lat, 2) + 
-      Math.pow(longitude - originalLocation.current.lng, 2)
-    );
-    // Only update if moved more than ~100m (roughly 0.001 degrees)
-    if (distance > 0.001) {
+    const dist = Math.abs(latitude - originalLocation.current.lat) + 
+                 Math.abs(longitude - originalLocation.current.lng);
+    if (dist > 0.001) {
       originalLocation.current = { lat: latitude, lng: longitude };
+      setCurrentLocation({ lat: latitude, lng: longitude });
     }
   }, [latitude, longitude]);
 
-  const handleWebViewMessage = (event: any) => {
-    try {
-      const data = JSON.parse(event.nativeEvent.data);
-      if (data.type === 'locationChanged') {
-        if (onLocationChange) {
-          onLocationChange(data.lat, data.lng);
-        }
-        // Check if moved from original location
-        const distance = Math.sqrt(
-          Math.pow(data.lat - originalLocation.current.lat, 2) + 
-          Math.pow(data.lng - originalLocation.current.lng, 2)
-        );
-        setHasMovedFromOriginal(distance > 0.0001);
-      } else if (data.type === 'dragStart') {
-        setIsDragging(true);
-      } else if (data.type === 'dragEnd') {
-        setIsDragging(false);
-      }
-    } catch (e) {
-      console.log('WebView message parse error:', e);
-    }
-  };
-
-  // Recenter map to original GPS location
-  const handleRecenter = () => {
-    const { lat, lng } = originalLocation.current;
-    
-    // For WebView-based map, inject JavaScript to recenter
-    if (webViewRef.current) {
-      webViewRef.current.injectJavaScript(`
-        map.setView([${lat}, ${lng}], 17, { animate: true, duration: 0.5 });
-        true;
-      `);
-    }
-    
-    // For native MapView
-    if (mapRef.current) {
-      mapRef.current.animateToRegion({
-        latitude: lat,
-        longitude: lng,
-        latitudeDelta: 0.004,
-        longitudeDelta: 0.004,
-      }, 500);
-    }
-    
-    // Notify parent
-    if (onLocationChange) {
-      onLocationChange(lat, lng);
-    }
-    if (onRecenter) {
-      onRecenter();
-    }
-    
-    setHasMovedFromOriginal(false);
-  };
-
-  // Uber-style map HTML with fixed center pin and draggable map
-  const createMapHtml = (lat: number, lng: number, isEditable: boolean) => `
-    <!DOCTYPE html>
-    <html>
-    <head>
-      <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-      <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-      <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-      <style>
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        html, body { 
-          width: 100%; 
-          height: 100%; 
-          overflow: hidden;
-          -webkit-touch-callout: none;
-          -webkit-user-select: none;
-          user-select: none;
-        }
-        #map { 
-          width: 100%; 
-          height: 100%;
-        }
-        
-        /* Fixed center pin - Uber style */
-        .center-pin {
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -100%);
-          z-index: 1000;
-          pointer-events: none;
-          transition: transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-        }
-        .center-pin.dragging {
-          transform: translate(-50%, -115%);
-        }
-        .pin-shadow {
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -50%);
-          width: 14px;
-          height: 7px;
-          background: rgba(0,0,0,0.25);
-          border-radius: 50%;
-          z-index: 999;
-          transition: all 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-        }
-        .pin-shadow.dragging {
-          width: 8px;
-          height: 4px;
-          opacity: 0.4;
-        }
-        .pin-marker {
-          width: 36px;
-          height: 48px;
-          position: relative;
-        }
-        .pin-head {
-          width: 36px;
-          height: 36px;
-          background: #6200EA;
-          border-radius: 50% 50% 50% 0;
-          transform: rotate(-45deg);
-          border: 3px solid white;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.35);
-          display: flex;
-          justify-content: center;
-          align-items: center;
-        }
-        .pin-dot {
-          width: 12px;
-          height: 12px;
-          background: white;
-          border-radius: 50%;
-          transform: rotate(45deg);
-        }
-        .pin-stem {
-          width: 4px;
-          height: 12px;
-          background: #6200EA;
-          margin: -4px auto 0;
-          border-radius: 0 0 4px 4px;
-        }
-        
-        /* Pulse effect */
-        .pulse-ring {
-          position: absolute;
-          top: 50%;
-          left: 50%;
-          transform: translate(-50%, -50%);
-          width: 100px;
-          height: 100px;
-          border: 2px solid rgba(98, 0, 234, 0.3);
-          border-radius: 50%;
-          z-index: 998;
-          animation: pulse-ring 2s ease-out infinite;
-        }
-        @keyframes pulse-ring {
-          0% { transform: translate(-50%, -50%) scale(0.3); opacity: 1; }
-          100% { transform: translate(-50%, -50%) scale(1); opacity: 0; }
-        }
-        
-        /* Hide Leaflet controls */
-        .leaflet-control-zoom { display: none !important; }
-        .leaflet-control-attribution { display: none !important; }
-        
-        /* Better touch handling */
-        .leaflet-container {
-          touch-action: none;
-        }
-        .leaflet-grab {
-          cursor: grab;
-        }
-        .leaflet-dragging .leaflet-grab {
-          cursor: grabbing;
-        }
-      </style>
-    </head>
-    <body>
-      <div id="map"></div>
-      
-      <!-- Uber-style fixed center pin -->
-      <div class="pulse-ring" id="pulse"></div>
-      <div class="pin-shadow" id="shadow"></div>
-      <div class="center-pin" id="pin">
-        <div class="pin-marker">
-          <div class="pin-head">
-            <div class="pin-dot"></div>
-          </div>
-          <div class="pin-stem"></div>
-        </div>
-      </div>
-      
-      <script>
-        // Improved touch zoom handler
-        L.Map.mergeOptions({
-          touchZoom: true,
-          bounceAtZoomLimits: true
-        });
-
-        var map = L.map('map', {
-          zoomControl: false,
-          attributionControl: false,
-          doubleClickZoom: true,
-          scrollWheelZoom: true,
-          dragging: ${isEditable},
-          
-          // Improved touch zoom settings
-          touchZoom: true,
-          tap: false,
-          
-          // Smooth zoom settings
-          zoomSnap: 0,
-          zoomDelta: 1,
-          wheelDebounceTime: 40,
-          wheelPxPerZoomLevel: 60,
-          
-          // Smooth pan/drag settings
-          inertia: true,
-          inertiaDeceleration: 2500,
-          inertiaMaxSpeed: 1200,
-          easeLinearity: 0.2,
-          
-          // Zoom limits
-          minZoom: 10,
-          maxZoom: 20
-        }).setView([${lat}, ${lng}], 17);
-        
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 20,
-          minZoom: 10
-        }).addTo(map);
-        
-        var pin = document.getElementById('pin');
-        var shadow = document.getElementById('shadow');
-        var pulse = document.getElementById('pulse');
-        var isMoving = false;
-        var sendTimeout = null;
-        
-        function sendLocation() {
-          var center = map.getCenter();
-          var message = JSON.stringify({
-            type: 'locationChanged',
-            lat: center.lat,
-            lng: center.lng
-          });
-          
-          if (window.ReactNativeWebView) {
-            window.ReactNativeWebView.postMessage(message);
-          }
-          if (window.parent !== window) {
-            window.parent.postMessage(message, '*');
-          }
-        }
-        
-        function onMoveStart() {
-          if (!isMoving) {
-            isMoving = true;
-            pin.classList.add('dragging');
-            shadow.classList.add('dragging');
-            pulse.style.display = 'none';
-            
-            var msg = JSON.stringify({ type: 'dragStart' });
-            if (window.ReactNativeWebView) {
-              window.ReactNativeWebView.postMessage(msg);
-            }
-          }
-        }
-        
-        function onMoveEnd() {
-          isMoving = false;
-          pin.classList.remove('dragging');
-          shadow.classList.remove('dragging');
-          pulse.style.display = 'block';
-          
-          // Clear any pending send
-          if (sendTimeout) clearTimeout(sendTimeout);
-          sendLocation();
-          
-          var msg = JSON.stringify({ type: 'dragEnd' });
-          if (window.ReactNativeWebView) {
-            window.ReactNativeWebView.postMessage(msg);
-          }
-        }
-        
-        // Listen to all movement events
-        map.on('movestart', onMoveStart);
-        map.on('zoomstart', onMoveStart);
-        map.on('moveend', onMoveEnd);
-        map.on('zoomend', onMoveEnd);
-        
-        // Throttled updates during movement
-        map.on('move', function() {
-          if (sendTimeout) clearTimeout(sendTimeout);
-          sendTimeout = setTimeout(sendLocation, 150);
-        });
-        
-        // Initial location
-        setTimeout(sendLocation, 300);
-      </script>
-    </body>
-    </html>
-  `;
-
-  // For web, use iframe
-  if (Platform.OS === 'web') {
-    const mapHtml = createMapHtml(latitude, longitude, editable);
-
-    useEffect(() => {
-      const handleMessage = (event: MessageEvent) => {
-        try {
-          const data = JSON.parse(event.data);
-          if (data.type === 'locationChanged') {
-            if (onLocationChange) {
-              onLocationChange(data.lat, data.lng);
-            }
-          } else if (data.type === 'dragStart') {
-            setIsDragging(true);
-          } else if (data.type === 'dragEnd') {
-            setIsDragging(false);
-          }
-        } catch (e) {}
-      };
-      window.addEventListener('message', handleMessage);
-      return () => window.removeEventListener('message', handleMessage);
-    }, [onLocationChange]);
-
-    return (
-      <View style={styles.container}>
-        {!webMapLoaded && (
-          <View style={styles.loadingOverlay}>
-            <ActivityIndicator size="small" color={COLORS.primary} />
-            <Text style={styles.loadingText}>Loading map...</Text>
-          </View>
-        )}
-        <iframe
-          srcDoc={mapHtml}
-          style={{
-            width: '100%',
-            height: '100%',
-            border: 'none',
-            borderRadius: 16,
-          }}
-          onLoad={() => setWebMapLoaded(true)}
-        />
-        {/* Instruction overlay */}
-        <View style={styles.instructionOverlay}>
-          <Text style={styles.instructionTitle}>Set your pickup spot</Text>
-          <Text style={styles.instructionSubtitle}>Drag map to move pin</Text>
-        </View>
-      </View>
-    );
-  }
-
-  // For mobile without MapView, use WebView with Leaflet
-  if (!MapView) {
-    const mapHtml = createMapHtml(latitude, longitude, editable);
-
-    return (
-      <View style={styles.container}>
-        <WebView
-          ref={webViewRef}
-          source={{ html: mapHtml }}
-          style={styles.webview}
-          scrollEnabled={false}
-          onLoadStart={() => setWebMapLoaded(false)}
-          onLoadEnd={() => setWebMapLoaded(true)}
-          onMessage={handleWebViewMessage}
-          javaScriptEnabled={true}
-          domStorageEnabled={true}
-          scalesPageToFit={false}
-          bounces={false}
-          overScrollMode="never"
-          showsHorizontalScrollIndicator={false}
-          showsVerticalScrollIndicator={false}
-          nestedScrollEnabled={true}
-          setBuiltInZoomControls={false}
-          setDisplayZoomControls={false}
-          allowsInlineMediaPlayback={true}
-          mediaPlaybackRequiresUserAction={false}
-          originWhitelist={['*']}
-          mixedContentMode="compatibility"
-          androidLayerType="hardware"
-        />
-        {!webMapLoaded && (
-          <View style={styles.loadingOverlay}>
-            <ActivityIndicator size="small" color={COLORS.primary} />
-          </View>
-        )}
-        
-        {/* My Location / Recenter Button */}
-        <TouchableOpacity 
-          style={[styles.recenterButton, !hasMovedFromOriginal && styles.recenterButtonInactive]}
-          onPress={handleRecenter}
-          activeOpacity={0.7}
-        >
-          <Ionicons 
-            name="locate" 
-            size={22} 
-            color={hasMovedFromOriginal ? COLORS.primary : COLORS.textSecondary} 
-          />
-        </TouchableOpacity>
-        
-        {/* Instruction overlay */}
-        <View style={styles.instructionOverlay}>
-          <Text style={styles.instructionTitle}>Set your pickup spot</Text>
-          <Text style={styles.instructionSubtitle}>Pinch to zoom • Drag to move</Text>
-        </View>
-      </View>
-    );
-  }
-
-  // Native MapView for iOS/Android - Uber style with fixed center marker
-  const handleRegionChange = (region: any) => {
+  // Handle map region change
+  const onRegionChange = () => {
     setIsDragging(true);
   };
 
-  const handleRegionChangeComplete = (region: any) => {
+  const onRegionChangeComplete = (region: any) => {
     setIsDragging(false);
+    const newLat = region.latitude;
+    const newLng = region.longitude;
+    
+    setCurrentLocation({ lat: newLat, lng: newLng });
+    
+    // Check if moved from original
+    const dist = Math.abs(newLat - originalLocation.current.lat) + 
+                 Math.abs(newLng - originalLocation.current.lng);
+    setHasMovedFromOriginal(dist > 0.0005);
+    
     if (onLocationChange) {
-      onLocationChange(region.latitude, region.longitude);
+      onLocationChange(newLat, newLng);
     }
   };
 
+  // Recenter to original GPS location
+  const handleRecenter = () => {
+    if (mapRef.current) {
+      mapRef.current.animateToRegion({
+        latitude: originalLocation.current.lat,
+        longitude: originalLocation.current.lng,
+        latitudeDelta: 0.006,
+        longitudeDelta: 0.006,
+      }, 400);
+    }
+    setHasMovedFromOriginal(false);
+    setCurrentLocation(originalLocation.current);
+    if (onLocationChange) {
+      onLocationChange(originalLocation.current.lat, originalLocation.current.lng);
+    }
+  };
+
+  // Web fallback - simple static display
+  if (Platform.OS === 'web' || !MapView) {
+    return (
+      <View style={styles.container}>
+        <View style={styles.webFallback}>
+          <View style={styles.webPinContainer}>
+            <View style={styles.webPinOuter} />
+            <View style={styles.webPin} />
+          </View>
+          <Text style={styles.webText}>Map Preview</Text>
+          <Text style={styles.webCoords}>
+            {latitude.toFixed(5)}, {longitude.toFixed(5)}
+          </Text>
+          <Text style={styles.webNote}>
+            Full map available on mobile app
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  // Native MapView with proper pinch-to-zoom
   return (
     <View style={styles.container}>
       <MapView
         ref={mapRef}
         style={styles.map}
+        provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
         initialRegion={{
           latitude,
           longitude,
-          latitudeDelta: 0.004,
-          longitudeDelta: 0.004,
+          latitudeDelta: 0.006,
+          longitudeDelta: 0.006,
         }}
-        onMapReady={() => setMapReady(true)}
         showsUserLocation={false}
         showsMyLocationButton={false}
         showsCompass={false}
+        showsScale={false}
+        showsBuildings={true}
+        showsTraffic={false}
+        showsIndoors={false}
         rotateEnabled={false}
         pitchEnabled={false}
+        scrollEnabled={editable}
+        zoomEnabled={editable}
+        zoomTapEnabled={true}
+        zoomControlEnabled={false}
         toolbarEnabled={false}
         loadingEnabled={true}
         loadingIndicatorColor={COLORS.primary}
-        onRegionChange={handleRegionChange}
-        onRegionChangeComplete={handleRegionChangeComplete}
+        moveOnMarkerPress={false}
+        onRegionChange={onRegionChange}
+        onRegionChangeComplete={onRegionChangeComplete}
       />
       
-      {/* Fixed center pin - Uber style */}
-      <View style={styles.centerPinContainer} pointerEvents="none">
-        <View style={[styles.pinShadow, isDragging && styles.pinShadowDragging]} />
-        <View style={[styles.pinWrapper, isDragging && styles.pinWrapperDragging]}>
+      {/* Fixed Center Pin - Uber Style */}
+      <View style={styles.centerPinWrapper} pointerEvents="none">
+        {!isDragging && <View style={styles.pulseRing} />}
+        <View style={[styles.pinContainer, isDragging && styles.pinContainerLifted]}>
           <View style={styles.pinHead}>
             <View style={styles.pinDot} />
           </View>
           <View style={styles.pinStem} />
         </View>
-        {!isDragging && <View style={styles.pulseRing} />}
+        <View style={[styles.pinShadow, isDragging && styles.pinShadowSmall]} />
       </View>
-      
-      {/* My Location / Recenter Button */}
+
+      {/* Recenter / My Location Button */}
       <TouchableOpacity 
-        style={[styles.recenterButton, !hasMovedFromOriginal && styles.recenterButtonInactive]}
+        style={[
+          styles.recenterBtn,
+          hasMovedFromOriginal ? styles.recenterBtnActive : styles.recenterBtnInactive
+        ]}
         onPress={handleRecenter}
-        activeOpacity={0.7}
+        activeOpacity={0.8}
       >
         <Ionicons 
-          name="locate" 
+          name="navigate" 
           size={22} 
           color={hasMovedFromOriginal ? COLORS.primary : COLORS.textSecondary} 
         />
       </TouchableOpacity>
-      
-      {/* Instruction overlay */}
-      <View style={styles.instructionOverlay}>
-        <Text style={styles.instructionTitle}>Set your pickup spot</Text>
-        <Text style={styles.instructionSubtitle}>Drag map to move pin</Text>
+
+      {/* Bottom Instructions */}
+      <View style={styles.bottomOverlay}>
+        <View style={styles.instructionCard}>
+          <Text style={styles.instructionText}>
+            {isDragging ? 'Release to set location' : 'Drag map to adjust pickup'}
+          </Text>
+        </View>
       </View>
     </View>
   );
@@ -531,150 +186,184 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
 
 const styles = StyleSheet.create({
   container: {
-    height: 450,
-    borderRadius: 16,
+    height: 400,
+    borderRadius: 20,
     overflow: 'hidden',
-    backgroundColor: COLORS.surface,
+    backgroundColor: '#E8E8E8',
   },
   map: {
-    flex: 1,
-  },
-  webview: {
-    flex: 1,
-    backgroundColor: 'transparent',
-  },
-  loadingOverlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: COLORS.surface,
-    justifyContent: 'center',
-    alignItems: 'center',
-    zIndex: 10,
   },
-  loadingText: {
-    marginTop: 8,
-    fontSize: 12,
-    color: COLORS.textSecondary,
-  },
-  // Fixed center pin styles - Uber style
-  centerPinContainer: {
+  
+  // Center Pin Styles
+  centerPinWrapper: {
     position: 'absolute',
     top: '50%',
     left: '50%',
-    marginLeft: -20,
-    marginTop: -50,
-    width: 40,
-    height: 60,
+    marginLeft: -25,
+    marginTop: -60,
+    width: 50,
+    height: 70,
     alignItems: 'center',
     justifyContent: 'flex-end',
   },
-  pinWrapper: {
+  pinContainer: {
     alignItems: 'center',
-    transform: [{ translateY: 0 }],
+    zIndex: 2,
   },
-  pinWrapperDragging: {
-    transform: [{ translateY: -10 }],
+  pinContainerLifted: {
+    transform: [{ translateY: -12 }],
   },
   pinHead: {
-    width: 32,
-    height: 32,
+    width: 40,
+    height: 40,
     backgroundColor: COLORS.primary,
-    borderRadius: 16,
+    borderRadius: 20,
     borderBottomRightRadius: 0,
     transform: [{ rotate: '45deg' }],
-    borderWidth: 3,
-    borderColor: COLORS.white,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
-    shadowRadius: 5,
-    elevation: 6,
+    shadowRadius: 6,
+    elevation: 8,
   },
   pinDot: {
-    width: 10,
-    height: 10,
-    backgroundColor: COLORS.white,
-    borderRadius: 5,
+    width: 12,
+    height: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 6,
     transform: [{ rotate: '-45deg' }],
   },
   pinStem: {
-    width: 3,
-    height: 8,
+    width: 4,
+    height: 14,
     backgroundColor: COLORS.primary,
-    marginTop: -4,
-    borderBottomLeftRadius: 3,
-    borderBottomRightRadius: 3,
+    marginTop: -6,
+    borderBottomLeftRadius: 4,
+    borderBottomRightRadius: 4,
+    zIndex: 1,
   },
   pinShadow: {
-    position: 'absolute',
-    bottom: 0,
-    width: 14,
-    height: 6,
+    width: 20,
+    height: 8,
     backgroundColor: 'rgba(0,0,0,0.2)',
-    borderRadius: 7,
+    borderRadius: 10,
+    marginTop: 2,
   },
-  pinShadowDragging: {
-    width: 8,
+  pinShadowSmall: {
+    width: 10,
     height: 4,
     opacity: 0.5,
+    marginTop: 14,
   },
   pulseRing: {
     position: 'absolute',
-    bottom: -20,
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    borderWidth: 2,
+    bottom: 8,
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    borderWidth: 3,
     borderColor: COLORS.primary + '40',
+    backgroundColor: COLORS.primary + '10',
   },
-  // Instruction overlay
-  instructionOverlay: {
+
+  // Recenter Button
+  recenterBtn: {
     position: 'absolute',
-    bottom: 12,
+    top: 16,
+    right: 16,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: '#FFFFFF',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 4,
+    elevation: 5,
+  },
+  recenterBtnActive: {
+    backgroundColor: '#FFFFFF',
+  },
+  recenterBtnInactive: {
+    backgroundColor: '#F5F5F5',
+    opacity: 0.8,
+  },
+
+  // Bottom Overlay
+  bottomOverlay: {
+    position: 'absolute',
+    bottom: 16,
     left: 0,
     right: 0,
     alignItems: 'center',
   },
-  instructionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.text,
-    backgroundColor: COLORS.white,
-    paddingHorizontal: 16,
-    paddingVertical: 6,
-    borderRadius: 20,
-    overflow: 'hidden',
+  instructionCard: {
+    backgroundColor: 'rgba(255,255,255,0.95)',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 25,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.15,
     shadowRadius: 4,
     elevation: 3,
   },
-  instructionSubtitle: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    marginTop: 4,
+  instructionText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: COLORS.text,
   },
-  // Recenter button
-  recenterButton: {
-    position: 'absolute',
-    top: 12,
-    right: 12,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.white,
+
+  // Web Fallback
+  webFallback: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    elevation: 4,
-    zIndex: 100,
+    backgroundColor: '#E8F5E9',
   },
-  recenterButtonInactive: {
-    opacity: 0.6,
+  webPinContainer: {
+    width: 60,
+    height: 60,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  webPinOuter: {
+    position: 'absolute',
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: COLORS.primary + '20',
+  },
+  webPin: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: COLORS.primary,
+    borderWidth: 4,
+    borderColor: '#FFFFFF',
+  },
+  webText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: COLORS.text,
+    marginBottom: 4,
+  },
+  webCoords: {
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    marginBottom: 12,
+  },
+  webNote: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    fontStyle: 'italic',
   },
 });
