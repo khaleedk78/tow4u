@@ -2102,44 +2102,6 @@ async def emergency_sos(sos: EmergencySOS, request: Request):
         "instructions": "Stay safe! Help is on the way. Drivers in your area have been notified."
     }
 
-# ============ PUSH NOTIFICATION REGISTRATION ============
-
-@api_router.post("/notifications/register")
-async def register_push_token(request: Request):
-    """Register device push notification token"""
-    user = await require_auth(request)
-    body = await request.json()
-    token = body.get("token")
-    platform = body.get("platform", "unknown")  # ios, android, web
-    
-    if not token:
-        raise HTTPException(status_code=400, detail="Token required")
-    
-    # Store push token
-    await db.push_tokens.update_one(
-        {"user_id": user.user_id},
-        {
-            "$set": {
-                "token": token,
-                "platform": platform,
-                "updated_at": datetime.now(timezone.utc)
-            },
-            "$setOnInsert": {"created_at": datetime.now(timezone.utc)}
-        },
-        upsert=True
-    )
-    
-    return {"message": "Push token registered"}
-
-@api_router.delete("/notifications/unregister")
-async def unregister_push_token(request: Request):
-    """Unregister device push notification token"""
-    user = await require_auth(request)
-    
-    await db.push_tokens.delete_one({"user_id": user.user_id})
-    
-    return {"message": "Push token unregistered"}
-
 # ============ WEBSOCKET ENDPOINT ============
 
 @app.websocket("/api/ws/notifications")
