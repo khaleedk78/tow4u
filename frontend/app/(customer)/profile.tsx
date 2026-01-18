@@ -126,6 +126,7 @@ export default function CustomerProfileScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <BrandHeader />
       <ScrollView showsVerticalScrollIndicator={false}>
         <View style={styles.header}>
           <Text style={styles.title}>Profile</Text>
