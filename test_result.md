@@ -375,9 +375,10 @@ metadata:
 
 test_plan:
   current_focus:
-    - "Admin panel endpoints"
+    - "Customer home screen"
   stuck_tasks:
     - "Admin panel endpoints"
+    - "Customer home screen"
   test_all: false
   test_priority: "high_first"
 
