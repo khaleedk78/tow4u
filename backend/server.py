@@ -1372,6 +1372,14 @@ async def send_job_message(job_id: str, request: Request):
             "type": "new_message",
             "message": {**message, "_id": None}
         })
+        
+        # Send push notification for new message
+        message_preview = body.get("message", "")[:50]
+        await send_push_notification(
+            recipient_id,
+            f"New message from {user.name}",
+            message_preview
+        )
     
     return {**message, "_id": None}
 
