@@ -99,6 +99,21 @@ class EmergencySOS(BaseModel):
     message: Optional[str] = None
     vehicle_id: Optional[str] = None
 
+# Push Notification Models
+class PushTokenRegister(BaseModel):
+    expo_push_token: str
+    device_type: str  # "ios" or "android"
+
+# Review Models
+class ReviewCreate(BaseModel):
+    job_id: str
+    rating: int  # 1-5 stars
+    comment: Optional[str] = None
+    photos: Optional[List[str]] = None  # base64 encoded photos
+
+class ReviewResponse(BaseModel):
+    response_text: str
+
 # ============ ENUMS ============
 class UserRole(str, Enum):
     CUSTOMER = "customer"
