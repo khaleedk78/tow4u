@@ -240,15 +240,18 @@ frontend:
 
   - task: "Customer home screen"
     implemented: true
-    working: NA
+    working: false
     file: "app/(customer)/home.tsx"
-    stuck_count: 0
+    stuck_count: 1
     priority: "high"
-    needs_retesting: true
+    needs_retesting: false
     status_history:
       - working: NA
         agent: "main"
         comment: "Service selection, location display"
+      - working: false
+        agent: "testing"
+        comment: "❌ CRITICAL ISSUE: Map component completely missing from customer home screen. Successfully authenticated and reached home screen showing 'Hello, there!' greeting, location 'Winnipeg, MB (Default)', and service selection grid. However, the HomeMapView component (which should display a 450px Leaflet map with purple center pin) is not rendering at all. User cannot test pinch-to-zoom functionality because map is invisible. Possible causes: 1) Map component failing to render due to location permissions, 2) WebView/Leaflet loading errors, 3) Component mounting issues. This blocks the core map functionality testing requested by user."
 
   - task: "Service request creation flow"
     implemented: true
