@@ -194,6 +194,52 @@ export default function RequestDetailsScreen() {
     );
   };
 
+  // Promo code functions
+  const handleApplyPromo = async () => {
+    if (!promoCode.trim()) {
+      setPromoError('Please enter a promo code');
+      return;
+    }
+    
+    setApplyingPromo(true);
+    setPromoError('');
+    
+    try {
+      // Use a sample order amount for validation (we'll use actual quote price when accepting)
+      const response = await api.post('/promo-codes/validate', {
+        code: promoCode.trim(),
+        order_amount: 100, // Sample amount for validation
+      });
+      
+      if (response.data.valid) {
+        setPromoApplied({
+          code: response.data.code,
+          discount_percent: response.data.discount_percent,
+          message: response.data.message,
+        });
+        setPromoCode('');
+      } else {
+        setPromoError(response.data.message);
+      }
+    } catch (error: any) {
+      setPromoError(error.response?.data?.detail || 'Invalid promo code');
+    } finally {
+      setApplyingPromo(false);
+    }
+  };
+
+  const handleRemovePromo = () => {
+    setPromoApplied(null);
+    setPromoError('');
+  };
+
+  // Calculate discounted price
+  const getDiscountedPrice = (originalPrice: number) => {
+    if (!promoApplied) return originalPrice;
+    const discount = originalPrice * (promoApplied.discount_percent / 100);
+    return originalPrice - discount;
+  };
+
   if (loading) {
     return (
       <SafeAreaView style={styles.loadingContainer}>
