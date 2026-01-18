@@ -127,6 +127,46 @@ export default function CustomerHomeScreen() {
     }
   };
 
+  // Handle when user drags pin to new location
+  const handleLocationChange = async (lat: number, lng: number) => {
+    console.log('[Location] Pin moved to:', lat, lng);
+    
+    // Update location state
+    setLocation({
+      coords: {
+        latitude: lat,
+        longitude: lng,
+        altitude: null,
+        accuracy: null,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+      },
+      timestamp: Date.now(),
+    } as Location.LocationObject);
+
+    // Reverse geocode to get new address
+    try {
+      const geocoded = await Location.reverseGeocodeAsync({ latitude: lat, longitude: lng });
+      if (geocoded.length > 0) {
+        const loc = geocoded[0];
+        const parts = [
+          loc.streetNumber,
+          loc.street,
+          loc.city,
+          loc.region
+        ].filter(Boolean);
+        setAddress(parts.join(', ') || 'Location updated');
+      }
+    } catch (error) {
+      console.log('[Location] Reverse geocode error');
+      setAddress(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+    }
+
+    // Check if new location is in service area
+    await checkServiceArea(lat, lng);
+  };
+
   const handleServiceSelect = (serviceId: string) => {
     if (!isInServiceArea) {
       Alert.alert(
