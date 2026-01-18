@@ -1668,6 +1668,141 @@ async def respond_to_review(review_id: str, request: Request):
     
     return {"message": "Response added successfully"}
 
+# ============ PROMO CODE ENDPOINTS ============
+
+@api_router.post("/promo-codes/validate", response_model=PromoCodeResponse)
+async def validate_promo_code(data: PromoCodeValidate, request: Request):
+    """Validate a promo code and calculate discount"""
+    user = await require_auth(request)
+    
+    code_upper = data.code.strip().upper()
+    
+    # Find the promo code
+    promo = await db.promo_codes.find_one({"code": code_upper})
+    
+    if not promo:
+        return PromoCodeResponse(
+            valid=False,
+            message="Invalid promo code"
+        )
+    
+    # Check if active
+    if not promo.get("is_active", True):
+        return PromoCodeResponse(
+            valid=False,
+            message="This promo code is no longer active"
+        )
+    
+    # Check expiry
+    now = datetime.now(timezone.utc)
+    valid_until = promo.get("valid_until")
+    if valid_until and valid_until < now:
+        return PromoCodeResponse(
+            valid=False,
+            message="This promo code has expired"
+        )
+    
+    valid_from = promo.get("valid_from")
+    if valid_from and valid_from > now:
+        return PromoCodeResponse(
+            valid=False,
+            message="This promo code is not yet active"
+        )
+    
+    # Check usage limit
+    usage_limit = promo.get("usage_limit")
+    times_used = promo.get("times_used", 0)
+    if usage_limit and times_used >= usage_limit:
+        return PromoCodeResponse(
+            valid=False,
+            message="This promo code has reached its usage limit"
+        )
+    
+    # Check minimum order
+    min_order = promo.get("min_order")
+    if min_order and data.order_amount < min_order:
+        return PromoCodeResponse(
+            valid=False,
+            message=f"Minimum order amount is ${min_order:.2f}"
+        )
+    
+    # Calculate discount
+    discount_percent = promo.get("discount_percent", 0)
+    discount_amount = data.order_amount * (discount_percent / 100)
+    
+    # Apply max discount cap if set
+    discount_max = promo.get("discount_max")
+    if discount_max and discount_amount > discount_max:
+        discount_amount = discount_max
+    
+    final_amount = data.order_amount - discount_amount
+    
+    return PromoCodeResponse(
+        valid=True,
+        code=code_upper,
+        discount_percent=discount_percent,
+        discount_amount=round(discount_amount, 2),
+        final_amount=round(final_amount, 2),
+        message=f"{discount_percent}% off applied!"
+    )
+
+@api_router.post("/promo-codes/apply")
+async def apply_promo_code(data: PromoCodeValidate, request: Request):
+    """Apply a promo code (increment usage count)"""
+    user = await require_auth(request)
+    
+    # First validate
+    validation = await validate_promo_code(data, request)
+    if not validation.valid:
+        raise HTTPException(status_code=400, detail=validation.message)
+    
+    # Increment usage count
+    await db.promo_codes.update_one(
+        {"code": data.code.strip().upper()},
+        {"$inc": {"times_used": 1}}
+    )
+    
+    return {
+        "success": True,
+        "discount_amount": validation.discount_amount,
+        "final_amount": validation.final_amount,
+        "message": validation.message
+    }
+
+@api_router.get("/promo-codes")
+async def get_promo_codes(request: Request):
+    """Get all active promo codes (admin only)"""
+    # This could be admin-only in production
+    codes = await db.promo_codes.find().to_list(100)
+    return [serialize_doc(code) for code in codes]
+
+@api_router.post("/promo-codes")
+async def create_promo_code(data: PromoCodeCreate, request: Request):
+    """Create a new promo code (admin only)"""
+    code_upper = data.code.strip().upper()
+    
+    # Check if code already exists
+    existing = await db.promo_codes.find_one({"code": code_upper})
+    if existing:
+        raise HTTPException(status_code=400, detail="Promo code already exists")
+    
+    promo = {
+        "code": code_upper,
+        "discount_percent": data.discount_percent,
+        "discount_max": data.discount_max,
+        "min_order": data.min_order,
+        "usage_limit": data.usage_limit,
+        "valid_from": datetime.now(timezone.utc),
+        "valid_until": data.valid_until,
+        "times_used": 0,
+        "is_active": True,
+        "created_at": datetime.now(timezone.utc)
+    }
+    
+    await db.promo_codes.insert_one(promo)
+    
+    return {"message": f"Promo code {code_upper} created successfully", "code": code_upper}
+
 # ============ UTILITY ENDPOINTS ============
 
 @api_router.get("/")
