@@ -513,6 +513,17 @@ const styles = StyleSheet.create({
     color: COLORS.primary,
     fontWeight: '500',
   },
+  destinationConfirmed: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 8,
+    gap: 6,
+  },
+  destinationConfirmedText: {
+    fontSize: SIZES.body3,
+    color: COLORS.success,
+    fontWeight: '500',
+  },
   photosContainer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
