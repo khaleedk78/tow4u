@@ -1113,6 +1113,13 @@ async def accept_quote(quote_id: str, request: Request):
             "job": {**job, "_id": None},
             "request": service_request
         })
+        
+        # Send push notification to driver
+        await send_push_notification(
+            company["user_id"],
+            "Quote Accepted! 🎉",
+            f"Your ${quote['price']} quote was accepted. Job is ready to start!"
+        )
     
     # Notify other companies that job is taken
     await manager.broadcast_to_room(f"request_{quote['request_id']}", {
