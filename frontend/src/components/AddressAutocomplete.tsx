@@ -90,12 +90,23 @@ export function AddressAutocomplete({ value, onAddressSelect, placeholder }: Add
                 style={styles.suggestionItem}
                 onPress={() => handleSelectSuggestion(item)}
               >
-                <Ionicons name="location-outline" size={18} color={COLORS.textSecondary} />
+                <Ionicons 
+                  name={item.category === 'amenity' || item.category === 'shop' ? 'business' : 'location-outline'} 
+                  size={18} 
+                  color={COLORS.textSecondary} 
+                />
                 <View style={styles.suggestionText}>
-                  <Text style={styles.suggestionAddress}>{item.address}</Text>
-                  <Text style={styles.suggestionFull} numberOfLines={1}>
-                    {item.displayName}
+                  <Text style={styles.suggestionAddress}>
+                    {item.businessName || item.address}
                   </Text>
+                  <Text style={styles.suggestionFull} numberOfLines={1}>
+                    {item.businessName ? item.address : item.displayName}
+                  </Text>
+                  {item.type && (
+                    <Text style={styles.suggestionType}>
+                      {item.type.charAt(0).toUpperCase() + item.type.slice(1)}
+                    </Text>
+                  )}
                 </View>
               </TouchableOpacity>
             ))}
