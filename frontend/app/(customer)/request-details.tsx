@@ -342,6 +342,59 @@ export default function RequestDetailsScreen() {
             <Text style={styles.sectionTitle}>
               Quotes {pendingQuotes.length > 0 ? `(${pendingQuotes.length})` : ''}
             </Text>
+
+            {/* Promo Code Section */}
+            {pendingQuotes.length > 0 && (
+              <View style={styles.promoSection}>
+                {!promoApplied ? (
+                  <>
+                    <View style={styles.promoInputRow}>
+                      <TextInput
+                        style={styles.promoInput}
+                        placeholder="Enter promo code"
+                        placeholderTextColor={COLORS.textSecondary}
+                        value={promoCode}
+                        onChangeText={(text) => {
+                          setPromoCode(text.toUpperCase());
+                          setPromoError('');
+                        }}
+                        autoCapitalize="characters"
+                        editable={!applyingPromo}
+                      />
+                      <TouchableOpacity
+                        style={[styles.promoApplyBtn, !promoCode.trim() && styles.promoApplyBtnDisabled]}
+                        onPress={handleApplyPromo}
+                        disabled={applyingPromo || !promoCode.trim()}
+                      >
+                        {applyingPromo ? (
+                          <ActivityIndicator size="small" color={COLORS.white} />
+                        ) : (
+                          <Text style={styles.promoApplyBtnText}>Apply</Text>
+                        )}
+                      </TouchableOpacity>
+                    </View>
+                    {promoError ? (
+                      <Text style={styles.promoError}>{promoError}</Text>
+                    ) : (
+                      <Text style={styles.promoHint}>Try: FIRST10, WELCOME20, or SAVE5</Text>
+                    )}
+                  </>
+                ) : (
+                  <View style={styles.promoAppliedBadge}>
+                    <View style={styles.promoAppliedInfo}>
+                      <Ionicons name="pricetag" size={18} color={COLORS.success} />
+                      <View>
+                        <Text style={styles.promoAppliedCode}>{promoApplied.code}</Text>
+                        <Text style={styles.promoAppliedMsg}>{promoApplied.message}</Text>
+                      </View>
+                    </View>
+                    <TouchableOpacity onPress={handleRemovePromo}>
+                      <Ionicons name="close-circle" size={22} color={COLORS.textSecondary} />
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </View>
+            )}
             
             {pendingQuotes.length === 0 ? (
               <View style={styles.emptyQuotes}>
@@ -359,8 +412,19 @@ export default function RequestDetailsScreen() {
                       {renderStars(quote.company_rating)}
                     </View>
                     <View style={styles.priceContainer}>
-                      <Text style={styles.priceLabel}>Price</Text>
-                      <Text style={styles.price}>${quote.price.toFixed(2)}</Text>
+                      {promoApplied ? (
+                        <>
+                          <Text style={styles.originalPrice}>${quote.price.toFixed(2)}</Text>
+                          <Text style={styles.discountedPrice}>
+                            ${getDiscountedPrice(quote.price).toFixed(2)}
+                          </Text>
+                        </>
+                      ) : (
+                        <>
+                          <Text style={styles.priceLabel}>Price</Text>
+                          <Text style={styles.price}>${quote.price.toFixed(2)}</Text>
+                        </>
+                      )}
                     </View>
                   </View>
                   
