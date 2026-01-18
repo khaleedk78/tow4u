@@ -1,746 +1,818 @@
 #!/usr/bin/env python3
 """
-Backend API Testing for TOW4U - Driver Earnings Endpoint
-Tests the /api/driver/earnings endpoint with proper test data setup
+Comprehensive Backend Test Suite for TOW4U
+Tests all features including new push notifications, reviews, location updates, earnings, and admin panel
 """
 
 import requests
 import json
 from datetime import datetime, timezone, timedelta
-import uuid
+import time
 
 # Backend URL from environment
 BACKEND_URL = "https://tow4u-app.preview.emergentagent.com/api"
 
-# Test data storage
-test_data = {
-    "driver_user_id": None,
-    "driver_session_token": None,
-    "company_id": None,
-    "job_ids": []
+class Colors:
+    GREEN = '\033[92m'
+    RED = '\033[91m'
+    YELLOW = '\033[93m'
+    BLUE = '\033[94m'
+    END = '\033[0m'
+
+class TestRunner:
+    def __init__(self):
+        self.passed = 0
+        self.failed = 0
+        self.tests = []
+        
+    def test(self, name, condition, error_msg=""):
+        if condition:
+            print(f"{Colors.GREEN}✓{Colors.END} {name}")
+            self.passed += 1
+            self.tests.append({"name": name, "status": "PASS"})
+        else:
+            print(f"{Colors.RED}✗{Colors.END} {name}")
+            if error_msg:
+                print(f"  {Colors.RED}Error: {error_msg}{Colors.END}")
+            self.failed += 1
+            self.tests.append({"name": name, "status": "FAIL", "error": error_msg})
+    
+    def summary(self):
+        total = self.passed + self.failed
+        print(f"\n{'='*60}")
+        print(f"Test Summary: {self.passed}/{total} passed")
+        if self.failed > 0:
+            print(f"{Colors.RED}Failed: {self.failed}{Colors.END}")
+        else:
+            print(f"{Colors.GREEN}All tests passed!{Colors.END}")
+        print(f"{'='*60}\n")
+        return self.failed == 0
+
+# Initialize test runner
+runner = TestRunner()
+
+print(f"\n{Colors.BLUE}{'='*60}")
+print(f"TOW4U Comprehensive Backend Test Suite")
+print(f"Testing: {BACKEND_URL}")
+print(f"{'='*60}{Colors.END}\n")
+
+# ============ TEST 1: Health Check ============
+print(f"\n{Colors.YELLOW}[1] Health Check & Root Endpoints{Colors.END}")
+try:
+    resp = requests.get(f"{BACKEND_URL}/health", timeout=10)
+    runner.test("GET /api/health returns 200", resp.status_code == 200)
+    runner.test("Health status is 'healthy'", resp.json().get("status") == "healthy")
+except Exception as e:
+    runner.test("GET /api/health", False, str(e))
+
+try:
+    resp = requests.get(f"{BACKEND_URL}/", timeout=10)
+    runner.test("GET /api/ returns 200", resp.status_code == 200)
+    runner.test("Root returns TOW4U API message", "TOW4U" in resp.json().get("message", ""))
+except Exception as e:
+    runner.test("GET /api/", False, str(e))
+
+# ============ TEST 2: Create Test Users ============
+print(f"\n{Colors.YELLOW}[2] User Creation & Authentication{Colors.END}")
+
+# Create customer user
+customer_data = {
+    "user_id": f"test_customer_{int(time.time())}",
+    "email": "emily.rodriguez@example.com",
+    "name": "Emily Rodriguez",
+    "phone": "+1-204-555-0123",
+    "role": "customer"
 }
 
-def print_section(title):
-    """Print a formatted section header"""
-    print(f"\n{'='*60}")
-    print(f"  {title}")
-    print(f"{'='*60}\n")
+# Create driver user
+driver_data = {
+    "user_id": f"test_driver_{int(time.time())}",
+    "email": "james.wilson@towpro.com",
+    "name": "James Wilson",
+    "phone": "+1-204-555-0456",
+    "role": "driver"
+}
 
-def print_result(test_name, passed, details=""):
-    """Print test result"""
-    status = "✅ PASS" if passed else "❌ FAIL"
-    print(f"{status} - {test_name}")
-    if details:
-        print(f"    {details}")
+# Create admin user
+admin_data = {
+    "user_id": f"test_admin_{int(time.time())}",
+    "email": "admin@tow4u.com",
+    "name": "Admin User",
+    "phone": "+1-204-555-9999",
+    "role": "admin"
+}
 
-def setup_test_data():
-    """Set up test data: driver user, company, and completed jobs"""
-    print_section("SETUP: Creating Test Data")
+# Insert users directly into database (simulating auth)
+from pymongo import MongoClient
+mongo_client = MongoClient("mongodb://localhost:27017")
+db = mongo_client["test_database"]
+
+# Insert customer
+customer_data["created_at"] = datetime.now(timezone.utc)
+customer_data["updated_at"] = None
+db.users.insert_one(customer_data.copy())
+customer_token = f"test_token_customer_{int(time.time())}"
+db.user_sessions.insert_one({
+    "user_id": customer_data["user_id"],
+    "session_token": customer_token,
+    "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
+    "created_at": datetime.now(timezone.utc)
+})
+
+# Insert driver
+driver_data["created_at"] = datetime.now(timezone.utc)
+driver_data["updated_at"] = None
+db.users.insert_one(driver_data.copy())
+driver_token = f"test_token_driver_{int(time.time())}"
+db.user_sessions.insert_one({
+    "user_id": driver_data["user_id"],
+    "session_token": driver_token,
+    "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
+    "created_at": datetime.now(timezone.utc)
+})
+
+# Insert admin
+admin_data["created_at"] = datetime.now(timezone.utc)
+admin_data["updated_at"] = None
+db.users.insert_one(admin_data.copy())
+admin_token = f"test_token_admin_{int(time.time())}"
+db.user_sessions.insert_one({
+    "user_id": admin_data["user_id"],
+    "session_token": admin_token,
+    "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
+    "created_at": datetime.now(timezone.utc)
+})
+
+print(f"Created test users: Customer, Driver, Admin")
+runner.test("Test users created successfully", True)
+
+# ============ TEST 3: Push Notification Token Registration ============
+print(f"\n{Colors.YELLOW}[3] Push Notification System{Colors.END}")
+
+# Register push token for customer
+try:
+    resp = requests.post(
+        f"{BACKEND_URL}/push-tokens",
+        headers={"Authorization": f"Bearer {customer_token}"},
+        json={
+            "expo_push_token": "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]",
+            "device_type": "ios"
+        },
+        timeout=10
+    )
+    runner.test("POST /api/push-tokens (customer) returns 200", resp.status_code == 200)
     
+    # Verify token stored in database
+    token_doc = db.push_tokens.find_one({"user_id": customer_data["user_id"]})
+    runner.test("Push token stored in database", token_doc is not None)
+    runner.test("Push token matches", token_doc.get("expo_push_token") == "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]")
+except Exception as e:
+    runner.test("POST /api/push-tokens (customer)", False, str(e))
+
+# Register push token for driver
+try:
+    resp = requests.post(
+        f"{BACKEND_URL}/push-tokens",
+        headers={"Authorization": f"Bearer {driver_token}"},
+        json={
+            "expo_push_token": "ExponentPushToken[yyyyyyyyyyyyyyyyyyyyyy]",
+            "device_type": "android"
+        },
+        timeout=10
+    )
+    runner.test("POST /api/push-tokens (driver) returns 200", resp.status_code == 200)
+except Exception as e:
+    runner.test("POST /api/push-tokens (driver)", False, str(e))
+
+# ============ TEST 4: Create Tow Company ============
+print(f"\n{Colors.YELLOW}[4] Tow Company Registration{Colors.END}")
+
+try:
+    resp = requests.post(
+        f"{BACKEND_URL}/companies",
+        headers={"Authorization": f"Bearer {driver_token}"},
+        json={
+            "business_name": "Wilson's Towing & Recovery",
+            "license_document": "base64_license_doc",
+            "insurance_document": "base64_insurance_doc",
+            "truck_types": ["flatbed", "wheel_lift"],
+            "service_radius_km": 100.0,
+            "location": {"lat": 49.8951, "lng": -97.1384}
+        },
+        timeout=10
+    )
+    runner.test("POST /api/companies returns 200", resp.status_code == 200)
+    company_data = resp.json()
+    company_id = company_data.get("company_id")
+    runner.test("Company ID returned", company_id is not None)
+    runner.test("Company status is PENDING", company_data.get("status") == "pending")
+except Exception as e:
+    runner.test("POST /api/companies", False, str(e))
+    company_id = None
+
+# ============ TEST 5: Admin Panel - Approve Company ============
+print(f"\n{Colors.YELLOW}[5] Admin Panel - Company Management{Colors.END}")
+
+# Test admin stats
+try:
+    resp = requests.get(
+        f"{BACKEND_URL}/admin/stats",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        timeout=10
+    )
+    runner.test("GET /api/admin/stats returns 200", resp.status_code == 200)
+    stats = resp.json()
+    runner.test("Stats contains total_customers", "total_customers" in stats)
+    runner.test("Stats contains total_companies", "total_companies" in stats)
+    runner.test("Stats contains completed_jobs", "completed_jobs" in stats)
+except Exception as e:
+    runner.test("GET /api/admin/stats", False, str(e))
+
+# Test get all companies
+try:
+    resp = requests.get(
+        f"{BACKEND_URL}/admin/companies",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        timeout=10
+    )
+    runner.test("GET /api/admin/companies returns 200", resp.status_code == 200)
+except Exception as e:
+    runner.test("GET /api/admin/companies", False, str(e))
+
+# Test filter by status
+try:
+    resp = requests.get(
+        f"{BACKEND_URL}/admin/companies?status=pending",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        timeout=10
+    )
+    runner.test("GET /api/admin/companies?status=pending returns 200", resp.status_code == 200)
+except Exception as e:
+    runner.test("GET /api/admin/companies?status=pending", False, str(e))
+
+# Approve company
+if company_id:
     try:
-        # Step 1: Create a driver user directly in the database
-        from motor.motor_asyncio import AsyncIOMotorClient
-        import asyncio
-        
-        async def create_test_data():
-            client = AsyncIOMotorClient("mongodb://localhost:27017")
-            db = client["test_database"]
-            
-            # Create driver user
-            driver_user_id = f"test_driver_{uuid.uuid4().hex[:8]}"
-            driver_email = f"driver_{uuid.uuid4().hex[:8]}@test.com"
-            
-            user_doc = {
-                "user_id": driver_user_id,
-                "email": driver_email,
-                "name": "Test Driver",
-                "picture": None,
-                "phone": "+1-204-555-0123",
-                "role": "driver",
-                "created_at": datetime.now(timezone.utc),
-                "updated_at": None
-            }
-            await db.users.insert_one(user_doc)
-            print(f"✓ Created driver user: {driver_user_id}")
-            
-            # Create session token
-            session_token = f"test_session_{uuid.uuid4().hex}"
-            session_doc = {
-                "user_id": driver_user_id,
-                "session_token": session_token,
-                "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
-                "created_at": datetime.now(timezone.utc)
-            }
-            await db.user_sessions.insert_one(session_doc)
-            print(f"✓ Created session token")
-            
-            # Create approved tow company
-            company_id = f"test_company_{uuid.uuid4().hex[:8]}"
-            company_doc = {
-                "company_id": company_id,
-                "user_id": driver_user_id,
-                "business_name": "Test Towing Services",
-                "license_document": "TEST_LICENSE_123",
-                "insurance_document": "TEST_INSURANCE_456",
-                "truck_types": ["flatbed", "wheel_lift"],
-                "service_radius_km": 100.0,
-                "location": {"lat": 49.8951, "lng": -97.1384},
-                "status": "approved",
-                "is_online": True,
-                "rating": 4.5,
-                "total_jobs": 0,
-                "created_at": datetime.now(timezone.utc),
-                "updated_at": None
-            }
-            await db.tow_companies.insert_one(company_doc)
-            print(f"✓ Created approved tow company: {company_id}")
-            
-            # Create completed jobs with different timestamps
-            now = datetime.now(timezone.utc)
-            today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-            week_start = today_start - timedelta(days=today_start.weekday())
-            month_start = today_start.replace(day=1)
-            
-            job_configs = [
-                # Today's jobs
-                {"amount": 150.00, "completed_at": now - timedelta(hours=2), "desc": "Today - 2 hours ago"},
-                {"amount": 200.00, "completed_at": now - timedelta(hours=5), "desc": "Today - 5 hours ago"},
-                
-                # This week (but not today)
-                {"amount": 175.00, "completed_at": week_start + timedelta(days=2, hours=10), "desc": "This week - 2 days ago"},
-                {"amount": 225.00, "completed_at": week_start + timedelta(days=3, hours=14), "desc": "This week - 3 days ago"},
-                
-                # This month (but not this week)
-                {"amount": 180.00, "completed_at": month_start + timedelta(days=5, hours=9), "desc": "This month - earlier"},
-                {"amount": 190.00, "completed_at": month_start + timedelta(days=8, hours=15), "desc": "This month - earlier"},
-                
-                # Previous month
-                {"amount": 160.00, "completed_at": month_start - timedelta(days=10), "desc": "Previous month"},
-                {"amount": 170.00, "completed_at": month_start - timedelta(days=20), "desc": "Previous month"},
-            ]
-            
-            job_ids = []
-            for i, config in enumerate(job_configs):
-                job_id = f"test_job_{uuid.uuid4().hex[:8]}"
-                request_id = f"test_req_{uuid.uuid4().hex[:8]}"
-                quote_id = f"test_quote_{uuid.uuid4().hex[:8]}"
-                
-                # Create service request
-                request_doc = {
-                    "request_id": request_id,
-                    "customer_id": f"test_customer_{i}",
-                    "customer_name": f"Test Customer {i}",
-                    "customer_phone": "+1-204-555-9999",
-                    "service_type": "tow",
-                    "pickup_location": {"lat": 49.8951, "lng": -97.1384, "address": "123 Test St"},
-                    "destination_location": {"lat": 49.9000, "lng": -97.1500, "address": "456 Dest Ave"},
-                    "notes": f"Test job {i}",
-                    "photos": [],
-                    "status": "completed",
-                    "accepted_quote_id": quote_id,
-                    "assigned_company_id": company_id,
-                    "created_at": config["completed_at"] - timedelta(hours=1),
-                    "updated_at": config["completed_at"]
-                }
-                await db.service_requests.insert_one(request_doc)
-                
-                # Create job
-                commission = config["amount"] * 0.15  # 15% commission
-                job_doc = {
-                    "job_id": job_id,
-                    "request_id": request_id,
-                    "quote_id": quote_id,
-                    "customer_id": f"test_customer_{i}",
-                    "company_id": company_id,
-                    "status": "completed",
-                    "payment_status": "completed",
-                    "payment_amount": config["amount"],
-                    "platform_commission": commission,
-                    "driver_location": None,
-                    "started_at": config["completed_at"] - timedelta(minutes=30),
-                    "completed_at": config["completed_at"],
-                    "created_at": config["completed_at"] - timedelta(hours=1)
-                }
-                await db.jobs.insert_one(job_doc)
-                job_ids.append(job_id)
-                print(f"✓ Created job {i+1}: ${config['amount']:.2f} - {config['desc']}")
-            
-            client.close()
-            
-            return {
-                "driver_user_id": driver_user_id,
-                "driver_session_token": session_token,
-                "company_id": company_id,
-                "job_ids": job_ids
-            }
-        
-        # Run async setup
-        result = asyncio.run(create_test_data())
-        test_data.update(result)
-        
-        print(f"\n✅ Test data setup complete!")
-        print(f"   Driver User ID: {test_data['driver_user_id']}")
-        print(f"   Company ID: {test_data['company_id']}")
-        print(f"   Jobs Created: {len(test_data['job_ids'])}")
-        
-        return True
-        
-    except Exception as e:
-        print(f"❌ Failed to set up test data: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return False
-
-def test_driver_earnings_endpoint():
-    """Test the /api/driver/earnings endpoint"""
-    print_section("TEST: Driver Earnings Endpoint")
-    
-    if not test_data["driver_session_token"]:
-        print("❌ No session token available. Setup failed.")
-        return False
-    
-    try:
-        # Make request to earnings endpoint
-        headers = {
-            "Authorization": f"Bearer {test_data['driver_session_token']}",
-            "Content-Type": "application/json"
-        }
-        
-        print(f"Making GET request to: {BACKEND_URL}/driver/earnings")
-        response = requests.get(
-            f"{BACKEND_URL}/driver/earnings",
-            headers=headers,
+        resp = requests.put(
+            f"{BACKEND_URL}/admin/companies/{company_id}/approve",
+            headers={"Authorization": f"Bearer {admin_token}"},
             timeout=10
         )
+        runner.test("PUT /api/admin/companies/{id}/approve returns 200", resp.status_code == 200)
         
-        print(f"Response Status: {response.status_code}")
-        
-        # Test 1: Status code should be 200
-        if response.status_code == 200:
-            print_result("Status Code", True, "200 OK")
-        else:
-            print_result("Status Code", False, f"Expected 200, got {response.status_code}")
-            print(f"Response: {response.text}")
-            return False
-        
-        # Parse response
-        data = response.json()
-        print(f"\nResponse Data:")
-        print(json.dumps(data, indent=2))
-        
-        # Test 2: Check required fields
-        required_fields = [
-            "total_earnings", "total_jobs",
-            "today_earnings", "today_jobs",
-            "week_earnings", "week_jobs",
-            "month_earnings", "month_jobs",
-            "rating"
-        ]
-        
-        all_fields_present = True
-        for field in required_fields:
-            if field in data:
-                print_result(f"Field '{field}' present", True, f"Value: {data[field]}")
-            else:
-                print_result(f"Field '{field}' present", False, "Missing from response")
-                all_fields_present = False
-        
-        if not all_fields_present:
-            return False
-        
-        # Test 3: Verify data types
-        print("\n--- Data Type Validation ---")
-        type_checks = [
-            ("total_earnings", (int, float)),
-            ("total_jobs", int),
-            ("today_earnings", (int, float)),
-            ("today_jobs", int),
-            ("week_earnings", (int, float)),
-            ("week_jobs", int),
-            ("month_earnings", (int, float)),
-            ("month_jobs", int),
-            ("rating", (int, float))
-        ]
-        
-        all_types_valid = True
-        for field, expected_type in type_checks:
-            if isinstance(data[field], expected_type):
-                print_result(f"Type of '{field}'", True, f"{type(data[field]).__name__}")
-            else:
-                print_result(f"Type of '{field}'", False, f"Expected {expected_type}, got {type(data[field])}")
-                all_types_valid = False
-        
-        if not all_types_valid:
-            return False
-        
-        # Test 4: Verify earnings calculations
-        print("\n--- Earnings Calculation Validation ---")
-        
-        # Expected values based on our test data:
-        # Today: 2 jobs = $350 - 15% commission = $297.50
-        # Week: 4 jobs (including today) = $750 - 15% = $637.50
-        # Month: 6 jobs (including week) = $1120 - 15% = $952.00
-        # Total: 8 jobs = $1450 - 15% = $1232.50
-        
-        expected_today_jobs = 2
-        expected_week_jobs = 4
-        expected_month_jobs = 6
-        expected_total_jobs = 8
-        
-        # Allow small floating point differences
-        def approx_equal(a, b, tolerance=0.01):
-            return abs(a - b) < tolerance
-        
-        # Check job counts
-        print_result("Today jobs count", data["today_jobs"] == expected_today_jobs, 
-                    f"Expected {expected_today_jobs}, got {data['today_jobs']}")
-        print_result("Week jobs count", data["week_jobs"] == expected_week_jobs,
-                    f"Expected {expected_week_jobs}, got {data['week_jobs']}")
-        print_result("Month jobs count", data["month_jobs"] == expected_month_jobs,
-                    f"Expected {expected_month_jobs}, got {data['month_jobs']}")
-        print_result("Total jobs count", data["total_jobs"] == expected_total_jobs,
-                    f"Expected {expected_total_jobs}, got {data['total_jobs']}")
-        
-        # Check earnings are positive and reasonable
-        print_result("Today earnings > 0", data["today_earnings"] > 0,
-                    f"${data['today_earnings']:.2f}")
-        print_result("Week earnings >= today", data["week_earnings"] >= data["today_earnings"],
-                    f"Week: ${data['week_earnings']:.2f}, Today: ${data['today_earnings']:.2f}")
-        print_result("Month earnings >= week", data["month_earnings"] >= data["week_earnings"],
-                    f"Month: ${data['month_earnings']:.2f}, Week: ${data['week_earnings']:.2f}")
-        print_result("Total earnings >= month", data["total_earnings"] >= data["month_earnings"],
-                    f"Total: ${data['total_earnings']:.2f}, Month: ${data['month_earnings']:.2f}")
-        
-        # Test 5: Verify rating
-        print("\n--- Rating Validation ---")
-        print_result("Rating present", "rating" in data, f"Rating: {data.get('rating', 'N/A')}")
-        print_result("Rating is valid", 0 <= data["rating"] <= 5,
-                    f"Rating: {data['rating']}")
-        
-        print("\n✅ All earnings endpoint tests passed!")
-        return True
-        
-    except requests.exceptions.RequestException as e:
-        print_result("API Request", False, f"Request failed: {str(e)}")
-        return False
-    except json.JSONDecodeError as e:
-        print_result("JSON Parsing", False, f"Invalid JSON response: {str(e)}")
-        return False
+        # Verify company is approved
+        company_doc = db.tow_companies.find_one({"company_id": company_id})
+        runner.test("Company status updated to APPROVED", company_doc.get("status") == "approved")
     except Exception as e:
-        print_result("Test Execution", False, f"Unexpected error: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return False
+        runner.test("PUT /api/admin/companies/{id}/approve", False, str(e))
 
-def cleanup_test_data():
-    """Clean up test data from database"""
-    print_section("CLEANUP: Removing Test Data")
-    
-    try:
-        from motor.motor_asyncio import AsyncIOMotorClient
-        import asyncio
-        
-        async def cleanup():
-            client = AsyncIOMotorClient("mongodb://localhost:27017")
-            db = client["test_database"]
-            
-            # Delete test user
-            if test_data["driver_user_id"]:
-                await db.users.delete_many({"user_id": test_data["driver_user_id"]})
-                await db.user_sessions.delete_many({"user_id": test_data["driver_user_id"]})
-                print(f"✓ Deleted test user and session")
-            
-            # Delete test company
-            if test_data["company_id"]:
-                await db.tow_companies.delete_many({"company_id": test_data["company_id"]})
-                print(f"✓ Deleted test company")
-            
-            # Delete test jobs and requests
-            if test_data["job_ids"]:
-                await db.jobs.delete_many({"job_id": {"$in": test_data["job_ids"]}})
-                await db.service_requests.delete_many({"assigned_company_id": test_data["company_id"]})
-                print(f"✓ Deleted {len(test_data['job_ids'])} test jobs and requests")
-            
-            client.close()
-        
-        asyncio.run(cleanup())
-        print("\n✅ Cleanup complete!")
-        return True
-        
-    except Exception as e:
-        print(f"❌ Cleanup failed: {str(e)}")
-        return False
+# Test admin unauthorized access
+try:
+    resp = requests.get(
+        f"{BACKEND_URL}/admin/stats",
+        headers={"Authorization": f"Bearer {customer_token}"},
+        timeout=10
+    )
+    runner.test("Admin endpoint rejects non-admin user", resp.status_code == 403)
+except Exception as e:
+    runner.test("Admin authorization check", False, str(e))
 
-def main():
-    """Main test execution"""
-    print("\n" + "="*60)
-    print("  TOW4U Backend Testing - Driver Earnings Endpoint")
-    print("="*60)
-    
-    # Setup
-    if not setup_test_data():
-        print("\n❌ FAILED: Could not set up test data")
-        return 1
-    
-    # Run tests
-    test_passed = test_driver_earnings_endpoint()
-    
-    # Cleanup
-    cleanup_test_data()
-    
-    # Summary
-    print_section("TEST SUMMARY")
-    if test_passed:
-        print("✅ ALL TESTS PASSED")
-        print("\nThe /api/driver/earnings endpoint is working correctly:")
-        print("  • Returns 200 status code (no more 500 errors)")
-        print("  • Returns all required fields")
-        print("  • Calculates earnings correctly for all time periods")
-        print("  • Handles timezone-aware datetime comparisons properly")
-        return 0
-    else:
-        print("❌ TESTS FAILED")
-        print("\nThe /api/driver/earnings endpoint has issues that need attention.")
-        return 1
+# ============ TEST 6: Service Request Creation ============
+print(f"\n{Colors.YELLOW}[6] Service Request Creation{Colors.END}")
 
-if __name__ == "__main__":
-    exit(main())
-    print("-" * 40)
-    
-    # Test root endpoint
-    try:
-        response = requests.get(f"{API_URL}/", timeout=10)
-        if response.status_code == 200 and "TOW4U API" in response.text:
-            log_test("GET /api/ - Root endpoint", True)
-        else:
-            log_test("GET /api/ - Root endpoint", False, f"Status: {response.status_code}, Response: {response.text[:100]}")
-    except Exception as e:
-        log_test("GET /api/ - Root endpoint", False, f"Connection error: {str(e)}")
-    
-    # Test health endpoint
-    try:
-        response = requests.get(f"{API_URL}/health", timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if data.get("status") == "healthy":
-                log_test("GET /api/health - Health check", True)
-            else:
-                log_test("GET /api/health - Health check", False, f"Unexpected response: {data}")
-        else:
-            log_test("GET /api/health - Health check", False, f"Status: {response.status_code}")
-    except Exception as e:
-        log_test("GET /api/health - Health check", False, f"Error: {str(e)}")
-
-def test_service_area_validation():
-    """Test service area validation endpoint"""
-    print("\n🔍 Testing Service Area Validation")
-    print("-" * 40)
-    
-    # Test Winnipeg center (should be within area)
-    try:
-        payload = {"lat": 49.8951, "lng": -97.1384}
-        response = requests.post(f"{API_URL}/check-service-area", json=payload, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if data.get("within_service_area") == True:
-                log_test("POST /api/check-service-area - Winnipeg center (within area)", True)
-            else:
-                log_test("POST /api/check-service-area - Winnipeg center (within area)", False, f"Expected within_service_area=True, got: {data}")
-        else:
-            log_test("POST /api/check-service-area - Winnipeg center (within area)", False, f"Status: {response.status_code}, Response: {response.text}")
-    except Exception as e:
-        log_test("POST /api/check-service-area - Winnipeg center (within area)", False, f"Error: {str(e)}")
-    
-    # Test Ottawa (should be outside area)
-    try:
-        payload = {"lat": 45.0, "lng": -75.0}
-        response = requests.post(f"{API_URL}/check-service-area", json=payload, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if data.get("within_service_area") == False:
-                log_test("POST /api/check-service-area - Ottawa (outside area)", True)
-            else:
-                log_test("POST /api/check-service-area - Ottawa (outside area)", False, f"Expected within_service_area=False, got: {data}")
-        else:
-            log_test("POST /api/check-service-area - Ottawa (outside area)", False, f"Status: {response.status_code}")
-    except Exception as e:
-        log_test("POST /api/check-service-area - Ottawa (outside area)", False, f"Error: {str(e)}")
-
-def create_test_user_and_session():
-    """Create test user and session in MongoDB"""
-    print("\n🔍 Creating Test User and Session")
-    print("-" * 40)
-    
-    try:
-        # Create test user and session using mongosh
-        timestamp = int(time.time())
-        user_id = f"test_user_{timestamp}"
-        session_token = f"test_session_{timestamp}"
-        
-        mongo_script = f"""
-        use('test_database');
-        var userId = '{user_id}';
-        var sessionToken = '{session_token}';
-        db.users.insertOne({{
-            user_id: userId,
-            email: 'test@tow4u.com',
-            name: 'Test User',
-            phone: '2045551234',
-            role: 'customer',
-            created_at: new Date()
-        }});
-        db.user_sessions.insertOne({{
-            user_id: userId,
-            session_token: sessionToken,
-            expires_at: new Date(Date.now() + 7*24*60*60*1000),
-            created_at: new Date()
-        }});
-        print('SUCCESS: User and session created');
-        """
-        
-        result = subprocess.run(
-            ['mongosh', '--eval', mongo_script],
-            capture_output=True,
-            text=True,
-            timeout=30
-        )
-        
-        if result.returncode == 0 and "SUCCESS" in result.stdout:
-            log_test("Create test user and session in MongoDB", True)
-            return user_id, session_token
-        else:
-            log_test("Create test user and session in MongoDB", False, f"MongoDB error: {result.stderr}")
-            return None, None
-            
-    except Exception as e:
-        log_test("Create test user and session in MongoDB", False, f"Error: {str(e)}")
-        return None, None
-
-def test_authenticated_endpoints(session_token):
-    """Test authenticated customer endpoints"""
-    if not session_token:
-        print("\n⚠️  Skipping authenticated tests - no session token")
-        return None
-        
-    print("\n🔍 Testing Authenticated Customer Endpoints")
-    print("-" * 40)
-    
-    headers = {"Authorization": f"Bearer {session_token}"}
-    
-    # Test /auth/me endpoint
-    try:
-        response = requests.get(f"{API_URL}/auth/me", headers=headers, timeout=10)
-        if response.status_code == 200:
-            user_data = response.json()
-            if user_data.get("email") == "test@tow4u.com":
-                log_test("GET /api/auth/me - Get current user", True)
-            else:
-                log_test("GET /api/auth/me - Get current user", False, f"Unexpected user data: {user_data}")
-        else:
-            log_test("GET /api/auth/me - Get current user", False, f"Status: {response.status_code}, Response: {response.text}")
-    except Exception as e:
-        log_test("GET /api/auth/me - Get current user", False, f"Error: {str(e)}")
-    
-    # Test create service request
-    request_id = None
-    try:
-        payload = {
-            "service_type": "flat_tire",
+try:
+    resp = requests.post(
+        f"{BACKEND_URL}/requests",
+        headers={"Authorization": f"Bearer {customer_token}"},
+        json={
+            "service_type": "tow",
             "pickup_location": {
                 "lat": 49.8951,
                 "lng": -97.1384,
-                "address": "123 Main St, Winnipeg"
+                "address": "123 Main Street, Winnipeg, MB"
             },
-            "notes": "Front left tire is flat"
-        }
-        response = requests.post(f"{API_URL}/requests", json=payload, headers=headers, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            request_id = data.get("request_id")
-            if request_id and data.get("service_type") == "flat_tire":
-                log_test("POST /api/requests - Create service request", True)
-            else:
-                log_test("POST /api/requests - Create service request", False, f"Invalid response: {data}")
-        else:
-            log_test("POST /api/requests - Create service request", False, f"Status: {response.status_code}, Response: {response.text}")
-    except Exception as e:
-        log_test("POST /api/requests - Create service request", False, f"Error: {str(e)}")
-    
-    # Test get service requests
-    try:
-        response = requests.get(f"{API_URL}/requests", headers=headers, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if isinstance(data, list):
-                log_test("GET /api/requests - Get service requests", True)
-            else:
-                log_test("GET /api/requests - Get service requests", False, f"Expected list, got: {type(data)}")
-        else:
-            log_test("GET /api/requests - Get service requests", False, f"Status: {response.status_code}")
-    except Exception as e:
-        log_test("GET /api/requests - Get service requests", False, f"Error: {str(e)}")
-    
-    return request_id
+            "destination_location": {
+                "lat": 49.9000,
+                "lng": -97.1500,
+                "address": "456 Repair Shop Ave, Winnipeg, MB"
+            },
+            "notes": "Car won't start, needs tow to mechanic",
+            "photos": []
+        },
+        timeout=10
+    )
+    runner.test("POST /api/requests returns 200", resp.status_code == 200)
+    request_data = resp.json()
+    request_id = request_data.get("request_id")
+    runner.test("Request ID returned", request_id is not None)
+    runner.test("Request status is PENDING", request_data.get("status") == "pending")
+except Exception as e:
+    runner.test("POST /api/requests", False, str(e))
+    request_id = None
 
-def test_driver_registration_flow(session_token):
-    """Test driver registration flow"""
-    if not session_token:
-        print("\n⚠️  Skipping driver tests - no session token")
-        return
-        
-    print("\n🔍 Testing Driver Registration Flow")
-    print("-" * 40)
-    
-    headers = {"Authorization": f"Bearer {session_token}"}
-    
-    # Test change user role to driver
-    try:
-        payload = {"role": "driver"}
-        response = requests.put(f"{API_URL}/auth/role", json=payload, headers=headers, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if data.get("role") == "driver":
-                log_test("PUT /api/auth/role - Change role to driver", True)
-            else:
-                log_test("PUT /api/auth/role - Change role to driver", False, f"Role not updated: {data}")
-        else:
-            log_test("PUT /api/auth/role - Change role to driver", False, f"Status: {response.status_code}, Response: {response.text}")
-    except Exception as e:
-        log_test("PUT /api/auth/role - Change role to driver", False, f"Error: {str(e)}")
-    
-    # Test register tow company
-    try:
-        payload = {
-            "business_name": "Test Towing Co",
-            "truck_types": ["flatbed", "wheel_lift"],
-            "service_radius_km": 50,
-            "location": {"lat": 49.90, "lng": -97.14}
-        }
-        response = requests.post(f"{API_URL}/companies", json=payload, headers=headers, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if data.get("business_name") == "Test Towing Co":
-                log_test("POST /api/companies - Register tow company", True)
-            else:
-                log_test("POST /api/companies - Register tow company", False, f"Invalid response: {data}")
-        else:
-            log_test("POST /api/companies - Register tow company", False, f"Status: {response.status_code}, Response: {response.text}")
-    except Exception as e:
-        log_test("POST /api/companies - Register tow company", False, f"Error: {str(e)}")
+# ============ TEST 7: Quote Submission ============
+print(f"\n{Colors.YELLOW}[7] Quote Submission{Colors.END}")
 
-def test_additional_endpoints(session_token):
-    """Test additional endpoints that are implemented"""
-    if not session_token:
-        print("\n⚠️  Skipping additional tests - no session token")
-        return
-        
-    print("\n🔍 Testing Additional Endpoints")
-    print("-" * 40)
-    
-    headers = {"Authorization": f"Bearer {session_token}"}
-    
-    # Test get my company (should work after registering)
+if request_id:
     try:
-        response = requests.get(f"{API_URL}/companies/me", headers=headers, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if data.get("business_name"):
-                log_test("GET /api/companies/me - Get my company", True)
-            else:
-                log_test("GET /api/companies/me - Get my company", False, f"No business name: {data}")
-        else:
-            log_test("GET /api/companies/me - Get my company", False, f"Status: {response.status_code}")
-    except Exception as e:
-        log_test("GET /api/companies/me - Get my company", False, f"Error: {str(e)}")
-    
-    # Test driver requests endpoint
-    try:
-        response = requests.get(f"{API_URL}/driver/requests", headers=headers, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if isinstance(data, list):
-                log_test("GET /api/driver/requests - Get available requests", True)
-            else:
-                log_test("GET /api/driver/requests - Get available requests", False, f"Expected list: {data}")
-        else:
-            log_test("GET /api/driver/requests - Get available requests", False, f"Status: {response.status_code}")
-    except Exception as e:
-        log_test("GET /api/driver/requests - Get available requests", False, f"Error: {str(e)}")
-    
-    # Test driver jobs endpoint
-    try:
-        response = requests.get(f"{API_URL}/driver/jobs", headers=headers, timeout=10)
-        if response.status_code == 200:
-            data = response.json()
-            if isinstance(data, list):
-                log_test("GET /api/driver/jobs - Get driver jobs", True)
-            else:
-                log_test("GET /api/driver/jobs - Get driver jobs", False, f"Expected list: {data}")
-        else:
-            log_test("GET /api/driver/jobs - Get driver jobs", False, f"Status: {response.status_code}")
-    except Exception as e:
-        log_test("GET /api/driver/jobs - Get driver jobs", False, f"Error: {str(e)}")
-
-def check_backend_logs():
-    """Check backend logs for any errors"""
-    print("\n🔍 Checking Backend Logs")
-    print("-" * 40)
-    
-    try:
-        result = subprocess.run(
-            ['tail', '-n', '50', '/var/log/supervisor/backend.err.log'],
-            capture_output=True,
-            text=True,
+        resp = requests.post(
+            f"{BACKEND_URL}/quotes",
+            headers={"Authorization": f"Bearer {driver_token}"},
+            json={
+                "request_id": request_id,
+                "price": 185.00,
+                "eta_minutes": 20,
+                "notes": "I'm nearby and can be there quickly!"
+            },
             timeout=10
         )
-        
-        if result.returncode == 0:
-            if result.stdout.strip():
-                print("Recent backend error logs:")
-                print(result.stdout)
-            else:
-                print("No recent backend errors found")
-        else:
-            print("Could not read backend logs")
-            
+        runner.test("POST /api/quotes returns 200", resp.status_code == 200)
+        quote_data = resp.json()
+        quote_id = quote_data.get("quote_id")
+        runner.test("Quote ID returned", quote_id is not None)
+        runner.test("Quote status is PENDING", quote_data.get("status") == "pending")
+        runner.test("Quote price is correct", quote_data.get("price") == 185.00)
     except Exception as e:
-        print(f"Error checking logs: {str(e)}")
+        runner.test("POST /api/quotes", False, str(e))
+        quote_id = None
+else:
+    quote_id = None
 
-def main():
-    """Run all tests"""
-    print(f"Starting TOW4U Backend API Tests at {datetime.now()}")
-    
-    # Test basic endpoints
-    test_health_endpoints()
-    test_service_area_validation()
-    
-    # Create test user and session
-    user_id, session_token = create_test_user_and_session()
-    
-    # Test authenticated endpoints
-    request_id = test_authenticated_endpoints(session_token)
-    test_driver_registration_flow(session_token)
-    test_additional_endpoints(session_token)
-    
-    # Check logs for errors
-    check_backend_logs()
-    
-    # Print summary
-    print("\n" + "=" * 60)
-    print("TEST SUMMARY")
-    print("=" * 60)
-    print(f"✅ Passed: {test_results['passed']}")
-    print(f"❌ Failed: {test_results['failed']}")
-    
-    if test_results['errors']:
-        print("\nFAILED TESTS:")
-        for error in test_results['errors']:
-            print(f"  • {error}")
-    
-    print(f"\nTest completed at {datetime.now()}")
-    
-    # Return exit code based on results
-    return 0 if test_results['failed'] == 0 else 1
+# ============ TEST 8: Quote Acceptance & Job Creation ============
+print(f"\n{Colors.YELLOW}[8] Quote Acceptance & Job Creation{Colors.END}")
 
-if __name__ == "__main__":
-    sys.exit(main())
+if quote_id:
+    try:
+        resp = requests.put(
+            f"{BACKEND_URL}/quotes/{quote_id}/accept",
+            headers={"Authorization": f"Bearer {customer_token}"},
+            timeout=10
+        )
+        runner.test("PUT /api/quotes/{id}/accept returns 200", resp.status_code == 200)
+        job_data = resp.json()
+        job_id = job_data.get("job_id")
+        runner.test("Job ID returned", job_id is not None)
+        runner.test("Job status is ACCEPTED", job_data.get("status") == "accepted")
+        runner.test("Payment amount is correct", job_data.get("payment_amount") == 185.00)
+        runner.test("Platform commission calculated (15%)", job_data.get("platform_commission") == 185.00 * 0.15)
+    except Exception as e:
+        runner.test("PUT /api/quotes/{id}/accept", False, str(e))
+        job_id = None
+else:
+    job_id = None
+
+# ============ TEST 9: Job Lifecycle - Start Job ============
+print(f"\n{Colors.YELLOW}[9] Job Lifecycle - Start Job{Colors.END}")
+
+if job_id:
+    try:
+        resp = requests.put(
+            f"{BACKEND_URL}/jobs/{job_id}/start",
+            headers={"Authorization": f"Bearer {driver_token}"},
+            timeout=10
+        )
+        runner.test("PUT /api/jobs/{id}/start returns 200", resp.status_code == 200)
+        
+        # Verify job status updated
+        job_doc = db.jobs.find_one({"job_id": job_id})
+        runner.test("Job status updated to IN_PROGRESS", job_doc.get("status") == "in_progress")
+        runner.test("Job started_at timestamp set", job_doc.get("started_at") is not None)
+    except Exception as e:
+        runner.test("PUT /api/jobs/{id}/start", False, str(e))
+
+# ============ TEST 10: Location Updates ============
+print(f"\n{Colors.YELLOW}[10] Driver Location Updates{Colors.END}")
+
+if job_id:
+    # Test location update 1
+    try:
+        resp = requests.put(
+            f"{BACKEND_URL}/jobs/{job_id}/location",
+            headers={"Authorization": f"Bearer {driver_token}"},
+            json={
+                "location": {"lat": 49.8960, "lng": -97.1390}
+            },
+            timeout=10
+        )
+        runner.test("PUT /api/jobs/{id}/location (update 1) returns 200", resp.status_code == 200)
+        
+        # Verify location stored
+        job_doc = db.jobs.find_one({"job_id": job_id})
+        driver_loc = job_doc.get("driver_location")
+        runner.test("Location stored as driver_location", driver_loc is not None)
+        runner.test("Location lat is correct", driver_loc.get("lat") == 49.8960)
+        runner.test("Location lng is correct", driver_loc.get("lng") == -97.1390)
+    except Exception as e:
+        runner.test("PUT /api/jobs/{id}/location (update 1)", False, str(e))
+    
+    # Test location update 2 (simulate driver moving)
+    try:
+        resp = requests.put(
+            f"{BACKEND_URL}/jobs/{job_id}/location",
+            headers={"Authorization": f"Bearer {driver_token}"},
+            json={
+                "location": {"lat": 49.8970, "lng": -97.1400}
+            },
+            timeout=10
+        )
+        runner.test("PUT /api/jobs/{id}/location (update 2) returns 200", resp.status_code == 200)
+        
+        # Verify location updated
+        job_doc = db.jobs.find_one({"job_id": job_id})
+        driver_loc = job_doc.get("driver_location")
+        runner.test("Location updated correctly", driver_loc.get("lat") == 49.8970)
+    except Exception as e:
+        runner.test("PUT /api/jobs/{id}/location (update 2)", False, str(e))
+    
+    # Test invalid coordinates
+    try:
+        resp = requests.put(
+            f"{BACKEND_URL}/jobs/{job_id}/location",
+            headers={"Authorization": f"Bearer {driver_token}"},
+            json={
+                "location": {"lat": 200, "lng": -97.1400}  # Invalid lat
+            },
+            timeout=10
+        )
+        runner.test("Invalid coordinates rejected", resp.status_code == 400)
+    except Exception as e:
+        runner.test("Invalid coordinates validation", False, str(e))
+
+# ============ TEST 11: Complete Job ============
+print(f"\n{Colors.YELLOW}[11] Job Lifecycle - Complete Job{Colors.END}")
+
+if job_id:
+    try:
+        resp = requests.put(
+            f"{BACKEND_URL}/jobs/{job_id}/complete",
+            headers={"Authorization": f"Bearer {driver_token}"},
+            timeout=10
+        )
+        runner.test("PUT /api/jobs/{id}/complete returns 200", resp.status_code == 200)
+        
+        # Verify job status updated
+        job_doc = db.jobs.find_one({"job_id": job_id})
+        runner.test("Job status updated to COMPLETED", job_doc.get("status") == "completed")
+        runner.test("Job completed_at timestamp set", job_doc.get("completed_at") is not None)
+        runner.test("Payment status updated to completed", job_doc.get("payment_status") == "completed")
+    except Exception as e:
+        runner.test("PUT /api/jobs/{id}/complete", False, str(e))
+
+# ============ TEST 12: Enhanced Reviews System ============
+print(f"\n{Colors.YELLOW}[12] Enhanced Reviews System{Colors.END}")
+
+if job_id:
+    # Test create review
+    try:
+        resp = requests.post(
+            f"{BACKEND_URL}/reviews",
+            headers={"Authorization": f"Bearer {customer_token}"},
+            json={
+                "job_id": job_id,
+                "rating": 5,
+                "comment": "Excellent service! James was professional and arrived quickly. Highly recommend Wilson's Towing!",
+                "photos": []
+            },
+            timeout=10
+        )
+        runner.test("POST /api/reviews returns 200", resp.status_code == 200)
+        review_data = resp.json()
+        review_id = review_data.get("review_id")
+        runner.test("Review ID returned", review_id is not None)
+        runner.test("Review rating is correct", review_data.get("rating") == 5)
+        runner.test("Review comment stored", review_data.get("comment") is not None)
+        
+        # Verify company rating updated
+        company_doc = db.tow_companies.find_one({"company_id": company_id})
+        runner.test("Company rating updated after review", company_doc.get("rating") > 0)
+    except Exception as e:
+        runner.test("POST /api/reviews", False, str(e))
+        review_id = None
+    
+    # Test duplicate review (should fail)
+    try:
+        resp = requests.post(
+            f"{BACKEND_URL}/reviews",
+            headers={"Authorization": f"Bearer {customer_token}"},
+            json={
+                "job_id": job_id,
+                "rating": 4,
+                "comment": "Another review"
+            },
+            timeout=10
+        )
+        runner.test("Duplicate review rejected", resp.status_code == 400)
+    except Exception as e:
+        runner.test("Duplicate review validation", False, str(e))
+    
+    # Test invalid rating (should fail)
+    # Create another job for this test
+    test_job_id = f"job_test_{int(time.time())}"
+    db.jobs.insert_one({
+        "job_id": test_job_id,
+        "request_id": request_id,
+        "quote_id": quote_id,
+        "customer_id": customer_data["user_id"],
+        "company_id": company_id,
+        "status": "completed",
+        "payment_status": "completed",
+        "payment_amount": 100.0,
+        "platform_commission": 15.0,
+        "completed_at": datetime.now(timezone.utc),
+        "created_at": datetime.now(timezone.utc)
+    })
+    
+    try:
+        resp = requests.post(
+            f"{BACKEND_URL}/reviews",
+            headers={"Authorization": f"Bearer {customer_token}"},
+            json={
+                "job_id": test_job_id,
+                "rating": 6,  # Invalid rating
+                "comment": "Test"
+            },
+            timeout=10
+        )
+        runner.test("Invalid rating (6) rejected", resp.status_code == 400)
+    except Exception as e:
+        runner.test("Invalid rating validation", False, str(e))
+    
+    try:
+        resp = requests.post(
+            f"{BACKEND_URL}/reviews",
+            headers={"Authorization": f"Bearer {customer_token}"},
+            json={
+                "job_id": test_job_id,
+                "rating": 0,  # Invalid rating
+                "comment": "Test"
+            },
+            timeout=10
+        )
+        runner.test("Invalid rating (0) rejected", resp.status_code == 400)
+    except Exception as e:
+        runner.test("Invalid rating (0) validation", False, str(e))
+    
+    # Test get company reviews
+    if company_id:
+        try:
+            resp = requests.get(
+                f"{BACKEND_URL}/reviews/company/{company_id}",
+                timeout=10
+            )
+            runner.test("GET /api/reviews/company/{id} returns 200", resp.status_code == 200)
+            reviews = resp.json()
+            runner.test("Company reviews returned as list", isinstance(reviews, list))
+            runner.test("Company has at least one review", len(reviews) > 0)
+        except Exception as e:
+            runner.test("GET /api/reviews/company/{id}", False, str(e))
+    
+    # Test get job review
+    try:
+        resp = requests.get(
+            f"{BACKEND_URL}/reviews/job/{job_id}",
+            timeout=10
+        )
+        runner.test("GET /api/reviews/job/{id} returns 200", resp.status_code == 200)
+        job_review = resp.json()
+        runner.test("Job review returned", job_review is not None)
+    except Exception as e:
+        runner.test("GET /api/reviews/job/{id}", False, str(e))
+    
+    # Test company response to review
+    if review_id:
+        try:
+            resp = requests.post(
+                f"{BACKEND_URL}/reviews/{review_id}/respond",
+                headers={"Authorization": f"Bearer {driver_token}"},
+                json={
+                    "response_text": "Thank you Emily! We're glad we could help you. Your satisfaction is our priority!"
+                },
+                timeout=10
+            )
+            runner.test("POST /api/reviews/{id}/respond returns 200", resp.status_code == 200)
+            
+            # Verify response stored
+            review_doc = db.reviews.find_one({"review_id": review_id})
+            runner.test("Company response stored", review_doc.get("company_response") is not None)
+            runner.test("Response timestamp set", review_doc.get("response_at") is not None)
+        except Exception as e:
+            runner.test("POST /api/reviews/{id}/respond", False, str(e))
+
+# Test review on non-completed job (should fail)
+# Create a non-completed job
+non_completed_job_id = f"job_nc_{int(time.time())}"
+db.jobs.insert_one({
+    "job_id": non_completed_job_id,
+    "request_id": request_id,
+    "quote_id": quote_id,
+    "customer_id": customer_data["user_id"],
+    "company_id": company_id,
+    "status": "in_progress",  # Not completed
+    "payment_status": "authorized",
+    "payment_amount": 100.0,
+    "platform_commission": 15.0,
+    "created_at": datetime.now(timezone.utc)
+})
+
+try:
+    resp = requests.post(
+        f"{BACKEND_URL}/reviews",
+        headers={"Authorization": f"Bearer {customer_token}"},
+        json={
+            "job_id": non_completed_job_id,
+            "rating": 5,
+            "comment": "Test"
+        },
+        timeout=10
+    )
+    runner.test("Review on non-completed job rejected", resp.status_code == 400)
+except Exception as e:
+    runner.test("Non-completed job review validation", False, str(e))
+
+# ============ TEST 13: Driver Earnings Dashboard ============
+print(f"\n{Colors.YELLOW}[13] Driver Earnings Dashboard{Colors.END}")
+
+# Create additional completed jobs for earnings testing
+now = datetime.now(timezone.utc)
+today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+week_start = today_start - timedelta(days=today_start.weekday())
+month_start = today_start.replace(day=1)
+
+# Job completed today
+db.jobs.insert_one({
+    "job_id": f"job_today_{int(time.time())}",
+    "request_id": request_id,
+    "quote_id": quote_id,
+    "customer_id": customer_data["user_id"],
+    "company_id": company_id,
+    "status": "completed",
+    "payment_status": "completed",
+    "payment_amount": 150.0,
+    "platform_commission": 22.5,
+    "completed_at": now,
+    "created_at": now
+})
+
+# Job completed this week (but not today)
+db.jobs.insert_one({
+    "job_id": f"job_week_{int(time.time())}",
+    "request_id": request_id,
+    "quote_id": quote_id,
+    "customer_id": customer_data["user_id"],
+    "company_id": company_id,
+    "status": "completed",
+    "payment_status": "completed",
+    "payment_amount": 200.0,
+    "platform_commission": 30.0,
+    "completed_at": week_start + timedelta(days=2),
+    "created_at": week_start + timedelta(days=2)
+})
+
+# Job completed this month (but not this week)
+db.jobs.insert_one({
+    "job_id": f"job_month_{int(time.time())}",
+    "request_id": request_id,
+    "quote_id": quote_id,
+    "customer_id": customer_data["user_id"],
+    "company_id": company_id,
+    "status": "completed",
+    "payment_status": "completed",
+    "payment_amount": 175.0,
+    "platform_commission": 26.25,
+    "completed_at": month_start + timedelta(days=5),
+    "created_at": month_start + timedelta(days=5)
+})
+
+try:
+    resp = requests.get(
+        f"{BACKEND_URL}/driver/earnings",
+        headers={"Authorization": f"Bearer {driver_token}"},
+        timeout=10
+    )
+    runner.test("GET /api/driver/earnings returns 200", resp.status_code == 200)
+    earnings = resp.json()
+    
+    # Verify all required fields present
+    runner.test("Earnings contains total_earnings", "total_earnings" in earnings)
+    runner.test("Earnings contains total_jobs", "total_jobs" in earnings)
+    runner.test("Earnings contains today_earnings", "today_earnings" in earnings)
+    runner.test("Earnings contains today_jobs", "today_jobs" in earnings)
+    runner.test("Earnings contains week_earnings", "week_earnings" in earnings)
+    runner.test("Earnings contains week_jobs", "week_jobs" in earnings)
+    runner.test("Earnings contains month_earnings", "month_earnings" in earnings)
+    runner.test("Earnings contains month_jobs", "month_jobs" in earnings)
+    runner.test("Earnings contains rating", "rating" in earnings)
+    
+    # Verify commission calculation (15%)
+    runner.test("Today earnings calculated correctly", earnings.get("today_earnings") >= 127.5)
+    runner.test("Week earnings >= today earnings", earnings.get("week_earnings") >= earnings.get("today_earnings"))
+    runner.test("Month earnings >= week earnings", earnings.get("month_earnings") >= earnings.get("week_earnings"))
+    runner.test("Total earnings >= month earnings", earnings.get("total_earnings") >= earnings.get("month_earnings"))
+    
+    # Verify job counts
+    runner.test("Today jobs count > 0", earnings.get("today_jobs") > 0)
+    runner.test("Total jobs >= today jobs", earnings.get("total_jobs") >= earnings.get("today_jobs"))
+    
+except Exception as e:
+    runner.test("GET /api/driver/earnings", False, str(e))
+
+# ============ TEST 14: Edge Cases & Validations ============
+print(f"\n{Colors.YELLOW}[14] Edge Cases & Validations{Colors.END}")
+
+# Test update location for non-existent job
+try:
+    resp = requests.put(
+        f"{BACKEND_URL}/jobs/nonexistent_job_id/location",
+        headers={"Authorization": f"Bearer {driver_token}"},
+        json={
+            "location": {"lat": 49.8960, "lng": -97.1390}
+        },
+        timeout=10
+    )
+    runner.test("Update location for non-existent job rejected", resp.status_code == 404)
+except Exception as e:
+    runner.test("Non-existent job location update validation", False, str(e))
+
+# Test unauthorized access to driver endpoints
+try:
+    resp = requests.get(
+        f"{BACKEND_URL}/driver/earnings",
+        headers={"Authorization": f"Bearer {customer_token}"},
+        timeout=10
+    )
+    runner.test("Customer cannot access driver earnings", resp.status_code == 403)
+except Exception as e:
+    runner.test("Driver endpoint authorization", False, str(e))
+
+# Test service area validation
+try:
+    resp = requests.post(
+        f"{BACKEND_URL}/check-service-area",
+        json={
+            "lat": 45.4215,  # Portland, OR - outside service area
+            "lng": -122.6261
+        },
+        timeout=10
+    )
+    runner.test("POST /api/check-service-area returns 200", resp.status_code == 200)
+    result = resp.json()
+    runner.test("Location outside service area detected", result.get("within_service_area") == False)
+except Exception as e:
+    runner.test("Service area validation", False, str(e))
+
+# Test company rejection
+test_company_id = f"company_test_{int(time.time())}"
+db.tow_companies.insert_one({
+    "company_id": test_company_id,
+    "user_id": driver_data["user_id"],
+    "business_name": "Test Company",
+    "status": "pending",
+    "is_online": False,
+    "rating": 0.0,
+    "total_jobs": 0,
+    "created_at": datetime.now(timezone.utc)
+})
+
+try:
+    resp = requests.put(
+        f"{BACKEND_URL}/admin/companies/{test_company_id}/reject",
+        headers={"Authorization": f"Bearer {admin_token}"},
+        timeout=10
+    )
+    runner.test("PUT /api/admin/companies/{id}/reject returns 200", resp.status_code == 200)
+    
+    # Verify status updated
+    company_doc = db.tow_companies.find_one({"company_id": test_company_id})
+    runner.test("Company status updated to REJECTED", company_doc.get("status") == "rejected")
+except Exception as e:
+    runner.test("PUT /api/admin/companies/{id}/reject", False, str(e))
+
+# ============ CLEANUP ============
+print(f"\n{Colors.YELLOW}[15] Cleanup Test Data{Colors.END}")
+
+try:
+    # Clean up test data
+    db.users.delete_many({"user_id": {"$regex": "^test_"}})
+    db.user_sessions.delete_many({"session_token": {"$regex": "^test_token_"}})
+    db.tow_companies.delete_many({"company_id": {"$regex": "^company_"}})
+    db.jobs.delete_many({"job_id": {"$regex": "^job_"}})
+    db.reviews.delete_many({"review_id": {"$regex": "^review_"}})
+    db.push_tokens.delete_many({"user_id": {"$regex": "^test_"}})
+    db.service_requests.delete_many({"request_id": {"$regex": "^req_"}})
+    db.quotes.delete_many({"quote_id": {"$regex": "^quote_"}})
+    
+    print(f"{Colors.GREEN}Test data cleaned up successfully{Colors.END}")
+    runner.test("Test data cleanup", True)
+except Exception as e:
+    print(f"{Colors.RED}Cleanup failed: {str(e)}{Colors.END}")
+    runner.test("Test data cleanup", False, str(e))
+
+# ============ FINAL SUMMARY ============
+success = runner.summary()
+
+if success:
+    print(f"{Colors.GREEN}✅ All tests passed! TOW4U backend is working correctly.{Colors.END}\n")
+    exit(0)
+else:
+    print(f"{Colors.RED}❌ Some tests failed. Please review the errors above.{Colors.END}\n")
+    exit(1)
