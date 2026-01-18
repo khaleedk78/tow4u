@@ -755,4 +755,86 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.error,
   },
+  // Promo code styles
+  promoSection: {
+    backgroundColor: COLORS.surface,
+    borderRadius: SIZES.radius,
+    padding: 12,
+    marginBottom: 12,
+  },
+  promoInputRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  promoInput: {
+    flex: 1,
+    height: 44,
+    backgroundColor: COLORS.background,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    fontSize: SIZES.body2,
+    color: COLORS.text,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  promoApplyBtn: {
+    backgroundColor: COLORS.primary,
+    paddingHorizontal: 20,
+    height: 44,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  promoApplyBtnDisabled: {
+    backgroundColor: COLORS.textSecondary,
+  },
+  promoApplyBtnText: {
+    color: COLORS.white,
+    fontSize: SIZES.body2,
+    fontWeight: '600',
+  },
+  promoError: {
+    color: COLORS.error,
+    fontSize: SIZES.body3,
+    marginTop: 8,
+  },
+  promoHint: {
+    color: COLORS.textSecondary,
+    fontSize: SIZES.body3,
+    marginTop: 8,
+  },
+  promoAppliedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.success + '15',
+    borderRadius: 8,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: COLORS.success + '30',
+  },
+  promoAppliedInfo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  promoAppliedCode: {
+    fontSize: SIZES.body2,
+    fontWeight: '600',
+    color: COLORS.success,
+  },
+  promoAppliedMsg: {
+    fontSize: SIZES.body3,
+    color: COLORS.textSecondary,
+  },
+  originalPrice: {
+    fontSize: SIZES.body3,
+    color: COLORS.textSecondary,
+    textDecorationLine: 'line-through',
+  },
+  discountedPrice: {
+    fontSize: SIZES.h3,
+    fontWeight: 'bold',
+    color: COLORS.success,
+  },
 });
