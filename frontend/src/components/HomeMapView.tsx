@@ -408,6 +408,7 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
     return (
       <View style={styles.container}>
         <WebView
+          ref={webViewRef}
           source={{ html: mapHtml }}
           style={styles.webview}
           scrollEnabled={false}
@@ -435,6 +436,20 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
             <ActivityIndicator size="small" color={COLORS.primary} />
           </View>
         )}
+        
+        {/* My Location / Recenter Button */}
+        <TouchableOpacity 
+          style={[styles.recenterButton, !hasMovedFromOriginal && styles.recenterButtonInactive]}
+          onPress={handleRecenter}
+          activeOpacity={0.7}
+        >
+          <Ionicons 
+            name="locate" 
+            size={22} 
+            color={hasMovedFromOriginal ? COLORS.primary : COLORS.textSecondary} 
+          />
+        </TouchableOpacity>
+        
         {/* Instruction overlay */}
         <View style={styles.instructionOverlay}>
           <Text style={styles.instructionTitle}>Set your pickup spot</Text>
