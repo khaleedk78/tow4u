@@ -10,6 +10,7 @@ interface HomeMapViewProps {
   address?: string;
   onLocationChange?: (lat: number, lng: number) => void;
   editable?: boolean;
+  onRecenter?: () => void;
 }
 
 // Dynamically import MapView only on native platforms
@@ -26,11 +27,28 @@ if (Platform.OS !== 'web') {
   }
 }
 
-export function HomeMapView({ latitude, longitude, address, onLocationChange, editable = true }: HomeMapViewProps) {
+export function HomeMapView({ latitude, longitude, address, onLocationChange, editable = true, onRecenter }: HomeMapViewProps) {
   const [mapReady, setMapReady] = useState(false);
   const [webMapLoaded, setWebMapLoaded] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [hasMovedFromOriginal, setHasMovedFromOriginal] = useState(false);
   const mapRef = useRef<any>(null);
+  const webViewRef = useRef<any>(null);
+  
+  // Store original location for recenter
+  const originalLocation = useRef({ lat: latitude, lng: longitude });
+  
+  // Update original location when props change significantly (new GPS fix)
+  useEffect(() => {
+    const distance = Math.sqrt(
+      Math.pow(latitude - originalLocation.current.lat, 2) + 
+      Math.pow(longitude - originalLocation.current.lng, 2)
+    );
+    // Only update if moved more than ~100m (roughly 0.001 degrees)
+    if (distance > 0.001) {
+      originalLocation.current = { lat: latitude, lng: longitude };
+    }
+  }, [latitude, longitude]);
 
   const handleWebViewMessage = (event: any) => {
     try {
