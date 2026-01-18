@@ -62,7 +62,10 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
         html, body, #map { 
           width: 100%; 
           height: 100%; 
-          touch-action: pan-x pan-y;
+          touch-action: none;
+          -webkit-touch-callout: none;
+          -webkit-user-select: none;
+          user-select: none;
         }
         
         /* Fixed center pin - Uber style */
@@ -73,7 +76,7 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
           transform: translate(-50%, -100%);
           z-index: 1000;
           pointer-events: none;
-          transition: transform 0.15s ease-out;
+          transition: transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
         }
         .center-pin.dragging {
           transform: translate(-50%, -120%);
@@ -83,48 +86,48 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
           top: 50%;
           left: 50%;
           transform: translate(-50%, -50%);
-          width: 12px;
-          height: 6px;
-          background: rgba(0,0,0,0.2);
+          width: 14px;
+          height: 7px;
+          background: rgba(0,0,0,0.25);
           border-radius: 50%;
           z-index: 999;
-          transition: all 0.15s ease-out;
+          transition: all 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
         }
         .pin-shadow.dragging {
           width: 8px;
           height: 4px;
-          opacity: 0.5;
+          opacity: 0.4;
         }
         .pin-marker {
-          width: 30px;
-          height: 40px;
+          width: 36px;
+          height: 48px;
           position: relative;
         }
         .pin-head {
-          width: 30px;
-          height: 30px;
+          width: 36px;
+          height: 36px;
           background: #6200EA;
           border-radius: 50% 50% 50% 0;
           transform: rotate(-45deg);
           border: 3px solid white;
-          box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+          box-shadow: 0 4px 12px rgba(0,0,0,0.35);
           display: flex;
           justify-content: center;
           align-items: center;
         }
         .pin-dot {
-          width: 10px;
-          height: 10px;
+          width: 12px;
+          height: 12px;
           background: white;
           border-radius: 50%;
           transform: rotate(45deg);
         }
         .pin-stem {
-          width: 3px;
-          height: 10px;
+          width: 4px;
+          height: 12px;
           background: #6200EA;
-          margin: -3px auto 0;
-          border-radius: 0 0 3px 3px;
+          margin: -4px auto 0;
+          border-radius: 0 0 4px 4px;
         }
         
         /* Pulse effect */
@@ -133,8 +136,8 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
           top: 50%;
           left: 50%;
           transform: translate(-50%, -50%);
-          width: 80px;
-          height: 80px;
+          width: 100px;
+          height: 100px;
           border: 2px solid rgba(98, 0, 234, 0.3);
           border-radius: 50%;
           z-index: 998;
@@ -148,6 +151,16 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
         /* Hide Leaflet controls */
         .leaflet-control-zoom { display: none !important; }
         .leaflet-control-attribution { display: none !important; }
+        
+        /* Smooth map transitions */
+        .leaflet-map-pane {
+          -webkit-transform: translate3d(0,0,0);
+          transform: translate3d(0,0,0);
+        }
+        .leaflet-tile-container {
+          -webkit-transform: translate3d(0,0,0);
+          transform: translate3d(0,0,0);
+        }
       </style>
     </head>
     <body>
@@ -172,17 +185,32 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
           doubleClickZoom: true,
           scrollWheelZoom: true,
           touchZoom: true,
-          dragging: ${isEditable}
+          dragging: ${isEditable},
+          inertia: true,
+          inertiaDeceleration: 3000,
+          inertiaMaxSpeed: 1500,
+          easeLinearity: 0.25,
+          zoomSnap: 0.1,
+          zoomDelta: 0.5,
+          wheelPxPerZoomLevel: 80,
+          tap: true,
+          tapTolerance: 15,
+          bounceAtZoomLimits: false
         }).setView([${lat}, ${lng}], 17);
         
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19
+          maxZoom: 20,
+          minZoom: 10,
+          updateWhenIdle: false,
+          updateWhenZooming: false,
+          keepBuffer: 4
         }).addTo(map);
         
         var pin = document.getElementById('pin');
         var shadow = document.getElementById('shadow');
         var pulse = document.getElementById('pulse');
         var isPostingMessage = false;
+        var moveTimeout = null;
         
         function sendLocation() {
           if (isPostingMessage) return;
@@ -194,19 +222,18 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
             lng: center.lng
           });
           
-          // For React Native WebView
           if (window.ReactNativeWebView) {
             window.ReactNativeWebView.postMessage(message);
           }
-          // For web iframe
           if (window.parent !== window) {
             window.parent.postMessage(message, '*');
           }
           
-          setTimeout(function() { isPostingMessage = false; }, 100);
+          setTimeout(function() { isPostingMessage = false; }, 50);
         }
         
         map.on('movestart', function() {
+          if (moveTimeout) clearTimeout(moveTimeout);
           pin.classList.add('dragging');
           shadow.classList.add('dragging');
           pulse.style.display = 'none';
@@ -218,6 +245,12 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
           if (window.parent !== window) {
             window.parent.postMessage(msg, '*');
           }
+        });
+        
+        map.on('move', function() {
+          // Throttled location updates during drag
+          if (moveTimeout) clearTimeout(moveTimeout);
+          moveTimeout = setTimeout(sendLocation, 100);
         });
         
         map.on('moveend', function() {
@@ -235,8 +268,12 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
           }
         });
         
+        map.on('zoomend', function() {
+          sendLocation();
+        });
+        
         // Initial location send
-        setTimeout(sendLocation, 500);
+        setTimeout(sendLocation, 300);
       </script>
     </body>
     </html>
