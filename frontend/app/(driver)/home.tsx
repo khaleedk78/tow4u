@@ -208,6 +208,7 @@ export default function DriverHomeScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <BrandHeader />
       <ScrollView
         style={styles.scrollView}
         refreshControl={
