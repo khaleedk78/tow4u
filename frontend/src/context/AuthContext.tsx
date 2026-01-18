@@ -139,6 +139,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(userData);
       console.log('User state set successfully');
       console.log('=== Session exchange complete ===');
+      
+      // Register for push notifications after successful login
+      if (Platform.OS !== 'web') {
+        registerForPushNotifications().catch(err => {
+          console.log('[Push] Registration failed (non-critical):', err);
+        });
+      }
     } catch (error) {
       console.error('Session exchange failed:', error);
       throw error;
