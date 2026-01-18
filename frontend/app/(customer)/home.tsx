@@ -184,6 +184,17 @@ export default function CustomerHomeScreen() {
           </View>
         </View>
 
+        {/* Map Section - Uber Style */}
+        {location && (
+          <View style={styles.mapSection}>
+            <HomeMapView
+              latitude={location.coords.latitude}
+              longitude={location.coords.longitude}
+              address={address}
+            />
+          </View>
+        )}
+
         <View style={styles.locationCard}>
           <View style={styles.locationHeader}>
             <Ionicons name="location" size={20} color={COLORS.primary} />
