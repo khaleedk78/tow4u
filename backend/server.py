@@ -1265,6 +1265,13 @@ async def complete_job(job_id: str, request: Request):
         "job_id": job_id
     })
     
+    # Send push notification to customer
+    await send_push_notification(
+        job["customer_id"],
+        "Job Completed! ✅",
+        "Your service has been completed. Please rate your experience!"
+    )
+    
     return {"message": "Job completed"}
 
 @api_router.put("/jobs/{job_id}/location")
