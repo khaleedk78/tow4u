@@ -19,6 +19,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
+import { AddressAutocomplete } from '@/src/components/AddressAutocomplete';
 
 export default function NewRequestScreen() {
   const router = useRouter();
