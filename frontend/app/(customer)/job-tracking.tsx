@@ -33,6 +33,24 @@ export default function JobTrackingScreen() {
     return () => clearInterval(interval);
   }, [jobId, requestId]);
 
+  // Check if job has already been reviewed
+  useEffect(() => {
+    const checkReviewStatus = async () => {
+      if (job?.job_id && job.status === 'completed') {
+        try {
+          await api.get(`/reviews/job/${job.job_id}`);
+          setHasReviewed(true);
+        } catch (error: any) {
+          // 404 means not reviewed yet
+          if (error.response?.status === 404) {
+            setHasReviewed(false);
+          }
+        }
+      }
+    };
+    checkReviewStatus();
+  }, [job?.job_id, job?.status]);
+
   const fetchJobDetails = async () => {
     try {
       let jobData = null;
