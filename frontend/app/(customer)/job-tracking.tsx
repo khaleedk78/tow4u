@@ -16,6 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, REQUEST_STATUS } from '@/src/constants/theme';
 import { LiveTrackingMap } from '@/src/components/LiveTrackingMap';
+import { ReviewModal } from '@/src/components/ReviewModal';
 
 export default function JobTrackingScreen() {
   const router = useRouter();
