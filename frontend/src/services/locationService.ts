@@ -163,6 +163,9 @@ export interface AddressSuggestion {
   placeId: number;
   displayName: string;
   address: string;
+  businessName?: string | null;
+  category?: string;
+  type?: string;
   lat: number;
   lng: number;
 }
