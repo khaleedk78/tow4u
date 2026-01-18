@@ -309,27 +309,24 @@ export default function NewRequestScreen() {
           {requiresDestination && (
             <View style={styles.section}>
               <Text style={styles.sectionTitle}>Destination *</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="Enter destination address"
-                placeholderTextColor={COLORS.textLight}
+              <Text style={styles.sectionSubtitle}>Where should we tow your vehicle?</Text>
+              <AddressAutocomplete
                 value={destinationAddress}
-                onChangeText={setDestinationAddress}
-              />
-              <Pressable
-                style={styles.setLocationButton}
-                onPress={async () => {
-                  // For MVP, we'll use a simple geocoding approach
-                  // In production, integrate Google Places API
-                  if (destinationAddress) {
-                    // Simulate setting coords (in production, use geocoding)
-                    setDestinationCoords({ lat: 49.8951, lng: -97.1384 });
-                    Alert.alert('Location Set', 'Destination has been set.');
-                  }
+                onAddressSelect={(suggestion) => {
+                  setDestinationAddress(suggestion.address);
+                  setDestinationCoords({
+                    lat: suggestion.lat,
+                    lng: suggestion.lng,
+                  });
                 }}
-              >
-                <Text style={styles.setLocationText}>Confirm Destination</Text>
-              </Pressable>
+                placeholder="Type destination address..."
+              />
+              {destinationCoords && (
+                <View style={styles.destinationConfirmed}>
+                  <Ionicons name="checkmark-circle" size={16} color={COLORS.success} />
+                  <Text style={styles.destinationConfirmedText}>Destination set</Text>
+                </View>
+              )}
             </View>
           )}
 
