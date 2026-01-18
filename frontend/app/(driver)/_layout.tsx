@@ -3,8 +3,11 @@ import { Platform } from 'react-native';
 import { Tabs } from 'expo-router';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS } from '@/src/constants/theme';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function DriverLayout() {
+  const insets = useSafeAreaInsets();
+  
   return (
     <Tabs
       screenOptions={{
@@ -25,8 +28,8 @@ export default function DriverLayout() {
           borderTopColor: COLORS.border,
           borderTopWidth: 1,
           paddingTop: 8,
-          paddingBottom: 25, // Extra padding for home indicator
-          height: 80, // Taller to accommodate safe area
+          paddingBottom: insets.bottom || 8, // Use safe area insets
+          height: 60 + (insets.bottom || 0), // Dynamic height based on device
         },
         tabBarLabelStyle: Platform.OS === 'web' ? {
           fontSize: 10,
