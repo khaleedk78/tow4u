@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, StyleSheet, Platform, ActivityIndicator, Text } from 'react-native';
 import { COLORS } from '@/src/constants/theme';
+import { WebView } from 'react-native-webview';
 
 interface HomeMapViewProps {
   latitude: number;
@@ -24,34 +25,171 @@ if (Platform.OS !== 'web') {
 
 export function HomeMapView({ latitude, longitude, address }: HomeMapViewProps) {
   const [mapReady, setMapReady] = useState(false);
+  const [webMapLoaded, setWebMapLoaded] = useState(false);
 
-  // For web, show a styled placeholder with coordinates
-  if (Platform.OS === 'web' || !MapView) {
+  // For web, use an embedded OpenStreetMap with Leaflet
+  if (Platform.OS === 'web') {
+    const mapHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <style>
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          html, body, #map { width: 100%; height: 100%; }
+          .custom-marker {
+            width: 24px;
+            height: 24px;
+            background: #6200EA;
+            border: 3px solid white;
+            border-radius: 50%;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+          }
+          .pulse {
+            width: 50px;
+            height: 50px;
+            background: rgba(98, 0, 234, 0.2);
+            border-radius: 50%;
+            position: absolute;
+            top: -13px;
+            left: -13px;
+            animation: pulse 2s ease-out infinite;
+          }
+          @keyframes pulse {
+            0% { transform: scale(0.5); opacity: 1; }
+            100% { transform: scale(1.5); opacity: 0; }
+          }
+        </style>
+      </head>
+      <body>
+        <div id="map"></div>
+        <script>
+          var map = L.map('map', {
+            zoomControl: false,
+            attributionControl: false
+          }).setView([${latitude}, ${longitude}], 16);
+          
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19
+          }).addTo(map);
+          
+          var pulseIcon = L.divIcon({
+            className: 'custom-div-icon',
+            html: '<div class="pulse"></div><div class="custom-marker"></div>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          });
+          
+          L.marker([${latitude}, ${longitude}], { icon: pulseIcon }).addTo(map);
+        </script>
+      </body>
+      </html>
+    `;
+
     return (
-      <View style={styles.webMapPlaceholder}>
-        <View style={styles.webMapContent}>
-          <View style={styles.pulsingDot}>
-            <View style={styles.dotOuter} />
-            <View style={styles.dotInner} />
+      <View style={styles.container}>
+        {!webMapLoaded && (
+          <View style={styles.loadingOverlay}>
+            <ActivityIndicator size="small" color={COLORS.primary} />
+            <Text style={styles.loadingText}>Loading map...</Text>
           </View>
-          <Text style={styles.webMapText}>Your Location</Text>
-          <Text style={styles.webMapCoords}>
-            {latitude.toFixed(4)}, {longitude.toFixed(4)}
-          </Text>
-        </View>
-        {/* Grid lines for map effect */}
-        <View style={styles.gridOverlay}>
-          {[...Array(5)].map((_, i) => (
-            <View key={`h-${i}`} style={[styles.gridLineH, { top: `${(i + 1) * 20}%` }]} />
-          ))}
-          {[...Array(5)].map((_, i) => (
-            <View key={`v-${i}`} style={[styles.gridLineV, { left: `${(i + 1) * 20}%` }]} />
-          ))}
-        </View>
+        )}
+        <iframe
+          srcDoc={mapHtml}
+          style={{
+            width: '100%',
+            height: '100%',
+            border: 'none',
+            borderRadius: 16,
+          }}
+          onLoad={() => setWebMapLoaded(true)}
+        />
       </View>
     );
   }
 
+  // For mobile without MapView available, use WebView with Leaflet
+  if (!MapView) {
+    const mapHtml = `
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <style>
+          * { margin: 0; padding: 0; box-sizing: border-box; }
+          html, body, #map { width: 100%; height: 100%; }
+          .custom-marker {
+            width: 20px;
+            height: 20px;
+            background: #6200EA;
+            border: 3px solid white;
+            border-radius: 50%;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+          }
+          .pulse {
+            width: 40px;
+            height: 40px;
+            background: rgba(98, 0, 234, 0.25);
+            border-radius: 50%;
+            position: absolute;
+            top: -10px;
+            left: -10px;
+            animation: pulse 2s ease-out infinite;
+          }
+          @keyframes pulse {
+            0% { transform: scale(0.5); opacity: 1; }
+            100% { transform: scale(1.4); opacity: 0; }
+          }
+        </style>
+      </head>
+      <body>
+        <div id="map"></div>
+        <script>
+          var map = L.map('map', {
+            zoomControl: false,
+            attributionControl: false
+          }).setView([${latitude}, ${longitude}], 16);
+          
+          L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            maxZoom: 19
+          }).addTo(map);
+          
+          var pulseIcon = L.divIcon({
+            className: 'custom-div-icon',
+            html: '<div class="pulse"></div><div class="custom-marker"></div>',
+            iconSize: [20, 20],
+            iconAnchor: [10, 10]
+          });
+          
+          L.marker([${latitude}, ${longitude}], { icon: pulseIcon }).addTo(map);
+        </script>
+      </body>
+      </html>
+    `;
+
+    return (
+      <View style={styles.container}>
+        <WebView
+          source={{ html: mapHtml }}
+          style={styles.webview}
+          scrollEnabled={false}
+          onLoadStart={() => setWebMapLoaded(false)}
+          onLoadEnd={() => setWebMapLoaded(true)}
+        />
+        {!webMapLoaded && (
+          <View style={styles.loadingOverlay}>
+            <ActivityIndicator size="small" color={COLORS.primary} />
+          </View>
+        )}
+      </View>
+    );
+  }
+
+  // Native MapView for iOS/Android
   return (
     <View style={styles.container}>
       <MapView
@@ -59,8 +197,8 @@ export function HomeMapView({ latitude, longitude, address }: HomeMapViewProps) 
         initialRegion={{
           latitude,
           longitude,
-          latitudeDelta: 0.01,
-          longitudeDelta: 0.01,
+          latitudeDelta: 0.008,
+          longitudeDelta: 0.008,
         }}
         onMapReady={() => setMapReady(true)}
         showsUserLocation={true}
@@ -85,16 +223,13 @@ export function HomeMapView({ latitude, longitude, address }: HomeMapViewProps) 
           </Marker>
         )}
       </MapView>
-      
-      {/* Gradient overlay at bottom */}
-      <View style={styles.gradientOverlay} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
-    height: 180,
+    height: 200,
     borderRadius: 16,
     overflow: 'hidden',
     backgroundColor: COLORS.surface,
@@ -102,13 +237,21 @@ const styles = StyleSheet.create({
   map: {
     flex: 1,
   },
-  gradientOverlay: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: 40,
+  webview: {
+    flex: 1,
     backgroundColor: 'transparent',
+  },
+  loadingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: COLORS.surface,
+    justifyContent: 'center',
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  loadingText: {
+    marginTop: 8,
+    fontSize: 12,
+    color: COLORS.textSecondary,
   },
   markerContainer: {
     width: 40,
@@ -135,73 +278,5 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 3,
     elevation: 5,
-  },
-  // Web placeholder styles
-  webMapPlaceholder: {
-    height: 180,
-    borderRadius: 16,
-    backgroundColor: '#E8F4E8',
-    overflow: 'hidden',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  webMapContent: {
-    alignItems: 'center',
-    zIndex: 10,
-  },
-  pulsingDot: {
-    width: 50,
-    height: 50,
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  dotOuter: {
-    position: 'absolute',
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: COLORS.primary + '25',
-  },
-  dotInner: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: COLORS.primary,
-    borderWidth: 3,
-    borderColor: COLORS.white,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 3,
-    elevation: 5,
-  },
-  webMapText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: COLORS.text,
-    marginBottom: 4,
-  },
-  webMapCoords: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-  },
-  gridOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    opacity: 0.15,
-  },
-  gridLineH: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    height: 1,
-    backgroundColor: COLORS.primary,
-  },
-  gridLineV: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 1,
-    backgroundColor: COLORS.primary,
   },
 });
