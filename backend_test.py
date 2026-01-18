@@ -122,26 +122,10 @@ db.user_sessions.insert_one({
     "created_at": datetime.now(timezone.utc)
 })
 
-# Create admin user with admin role
-admin_data = {
-    "user_id": f"test_admin_{int(time.time())}",
-    "email": "admin@tow4u.com",
-    "name": "Admin User",
-    "phone": "+1-204-555-9999",
-    "role": "admin",
-    "created_at": datetime.now(timezone.utc),
-    "updated_at": None
-}
-db.users.insert_one(admin_data.copy())
-admin_token = f"test_token_admin_{int(time.time())}"
-db.user_sessions.insert_one({
-    "user_id": admin_data["user_id"],
-    "session_token": admin_token,
-    "expires_at": datetime.now(timezone.utc) + timedelta(days=7),
-    "created_at": datetime.now(timezone.utc)
-})
+# Admin uses password-based auth (duplicate endpoints in server.py, password-based ones are used)
+admin_token = "tow4u_admin_2024"  # Admin password from server.py
 
-print(f"Created test users: Customer, Driver, Admin")
+print(f"Created test users: Customer, Driver")
 runner.test("Test users created successfully", True)
 
 # ============ TEST 3: Push Notification Token Registration ============
