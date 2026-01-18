@@ -3373,7 +3373,7 @@ index 508f0c4..4080670 100644
 ----+from motor.motor_asyncio import AsyncIOMotorClient
 ----+
 ----+# Backend URL from environment
-----+BACKEND_URL = "https://tow4u-app.preview.emergentagent.com/api"
+----+BACKEND_URL = "https://tow4u-app-1.preview.emergentagent.com/api"
 ----+DB_NAME = "test_database"
 ----+MONGO_URL = "mongodb://localhost:27017"
 ----+
@@ -4371,7 +4371,7 @@ index 508f0c4..4080670 100644
 -------+
 -------+def test_complete_flow():
 -------+    """Test the complete TOW4U flow"""
--------+    base_url = 'https://tow4u-app.preview.emergentagent.com/api'
+-------+    base_url = 'https://tow4u-app-1.preview.emergentagent.com/api'
 -------+    
 -------+    print("🔧 Creating test data...")
 -------+    test_data = create_test_data()

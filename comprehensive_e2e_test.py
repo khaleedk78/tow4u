@@ -13,7 +13,7 @@ import asyncio
 from motor.motor_asyncio import AsyncIOMotorClient
 
 # Backend URL from environment
-BACKEND_URL = "https://tow4u-app.preview.emergentagent.com/api"
+BACKEND_URL = "https://tow4u-app-1.preview.emergentagent.com/api"
 DB_NAME = "test_database"
 MONGO_URL = "mongodb://localhost:27017"
 
