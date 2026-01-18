@@ -72,61 +72,91 @@ function formatAddress(addr: Location.LocationGeocodedAddress): string {
  * Search for addresses AND businesses using Nominatim (OpenStreetMap)
  * Free service, no API key required
  * Searches for: street addresses, businesses, landmarks, POIs
+ * Uses dual search: one for addresses, one for POI/business names
  */
 export async function searchAddresses(query: string): Promise<AddressSuggestion[]> {
   if (!query || query.length < 3) {
     return [];
   }
 
+  // Winnipeg + surrounding area (expanded for more results)
+  const winnipegBounds = {
+    minLat: 49.6,  // Expanded south
+    maxLat: 50.2,  // Expanded north
+    minLng: -97.4, // Expanded west
+    maxLng: -96.9, // Expanded east
+  };
+  
+  const winnipegCenter = { lat: 49.8951, lng: -97.1384 };
+  
+  const headers = {
+    'User-Agent': 'TOW4U-RoadsideAssistance/1.0', // Required by Nominatim
+  };
+
   try {
-    // Add "Winnipeg MB Canada" to query for better local results
-    const searchQuery = `${query}, Winnipeg, MB, Canada`;
+    // Perform TWO searches in parallel for better results:
+    // 1. Address-style search (with location context)
+    // 2. Pure business name search (without location in query, using viewbox)
     
-    // Winnipeg + surrounding area (expanded for more results)
-    const winnipegBounds = {
-      minLat: 49.6,  // Expanded south
-      maxLat: 50.2,  // Expanded north
-      minLng: -97.4, // Expanded west
-      maxLng: -96.9, // Expanded east
-    };
+    const addressQuery = `${query}, Winnipeg, MB, Canada`;
+    const businessQuery = query; // Pure business name without location
     
-    const response = await fetch(
-      `https://nominatim.openstreetmap.org/search?` +
-      `q=${encodeURIComponent(searchQuery)}&` +
-      `format=json&` +
-      `addressdetails=1&` +
-      `limit=15&` + // Increased to 15 for multiple locations
-      `viewbox=${winnipegBounds.minLng},${winnipegBounds.minLat},${winnipegBounds.maxLng},${winnipegBounds.maxLat}&` +
-      `bounded=0&` + // Don't strictly enforce bounds (was 1, now 0 for more results)
-      `extratags=1&` + // Get business info
-      `namedetails=1&` + // Get name variations
-      `dedupe=0`, // Don't remove duplicates (show all locations)
-      {
-        headers: {
-          'User-Agent': 'TOW4U-RoadsideAssistance/1.0', // Required by Nominatim
-        },
-      }
+    const [addressResults, businessResults] = await Promise.all([
+      // Search 1: Address-style search
+      fetch(
+        `https://nominatim.openstreetmap.org/search?` +
+        `q=${encodeURIComponent(addressQuery)}&` +
+        `format=json&` +
+        `addressdetails=1&` +
+        `limit=10&` +
+        `viewbox=${winnipegBounds.minLng},${winnipegBounds.minLat},${winnipegBounds.maxLng},${winnipegBounds.maxLat}&` +
+        `bounded=0&` +
+        `extratags=1&` +
+        `namedetails=1`,
+        { headers }
+      ).then(r => r.ok ? r.json() : []).catch(() => []),
+      
+      // Search 2: Business/POI name search (biased to Winnipeg area)
+      fetch(
+        `https://nominatim.openstreetmap.org/search?` +
+        `q=${encodeURIComponent(businessQuery)}&` +
+        `format=json&` +
+        `addressdetails=1&` +
+        `limit=15&` +
+        `viewbox=${winnipegBounds.minLng},${winnipegBounds.minLat},${winnipegBounds.maxLng},${winnipegBounds.maxLat}&` +
+        `bounded=1&` + // Strictly bounded to Winnipeg area for business search
+        `extratags=1&` +
+        `namedetails=1`,
+        { headers }
+      ).then(r => r.ok ? r.json() : []).catch(() => []),
+    ]);
+
+    console.log('[Address Search] Address results:', addressResults.length);
+    console.log('[Address Search] Business results:', businessResults.length);
+
+    // Combine both result sets
+    const combinedResults = [...addressResults, ...businessResults];
+    
+    // Remove duplicates by place_id
+    const uniqueResults = combinedResults.filter((item: any, index: number, self: any[]) => 
+      index === self.findIndex((t: any) => t.place_id === item.place_id)
     );
-
-    if (!response.ok) {
-      throw new Error('Address search failed');
-    }
-
-    const data = await response.json();
     
     // Filter to only show results reasonably close to Winnipeg
-    const winnipegCenter = { lat: 49.8951, lng: -97.1384 };
-    const filtered = data.filter((item: any) => {
+    const filtered = uniqueResults.filter((item: any) => {
       const distance = calculateDistance(
         winnipegCenter.lat,
         winnipegCenter.lng,
         parseFloat(item.lat),
         parseFloat(item.lon)
       );
-      return distance <= 50; // Within 50km of Winnipeg center
+      return distance <= 100; // Within 100km of Winnipeg center (expanded)
     });
     
-    return filtered.map((item: any) => ({
+    console.log('[Address Search] Filtered results:', filtered.length);
+    
+    // Map and sort results - prioritize businesses with the query in their name
+    const mapped = filtered.map((item: any) => ({
       placeId: item.place_id,
       displayName: item.display_name,
       address: formatNominatimAddress(item),
@@ -136,6 +166,16 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
       lat: parseFloat(item.lat),
       lng: parseFloat(item.lon),
     }));
+    
+    // Sort: items with query in business name come first
+    const queryLower = query.toLowerCase();
+    mapped.sort((a, b) => {
+      const aHasMatch = (a.businessName || '').toLowerCase().includes(queryLower) ? 0 : 1;
+      const bHasMatch = (b.businessName || '').toLowerCase().includes(queryLower) ? 0 : 1;
+      return aHasMatch - bHasMatch;
+    });
+    
+    return mapped;
   } catch (error) {
     console.error('[Address Search] Error:', error);
     return [];
