@@ -56,6 +56,16 @@ export default function RequestDetailsScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [acceptingQuote, setAcceptingQuote] = useState<string | null>(null);
+  
+  // Promo code state
+  const [promoCode, setPromoCode] = useState('');
+  const [promoApplied, setPromoApplied] = useState<{
+    code: string;
+    discount_percent: number;
+    message: string;
+  } | null>(null);
+  const [promoError, setPromoError] = useState('');
+  const [applyingPromo, setApplyingPromo] = useState(false);
 
   useEffect(() => {
     fetchData();
