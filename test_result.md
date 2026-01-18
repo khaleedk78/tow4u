@@ -316,15 +316,65 @@ frontend:
         agent: "testing"
         comment: "✅ VERIFIED - GET /api/driver/earnings endpoint working perfectly. Returns 200 status (no more 500 errors). All required fields present: total_earnings, total_jobs, today_earnings, today_jobs, week_earnings, week_jobs, month_earnings, month_jobs, rating. Timezone-aware datetime comparisons working correctly. Earnings calculations accurate across all time periods. Tested with 8 completed jobs spanning today, this week, this month, and previous months. All data types correct. Rating field properly returned from company data."
 
+  - task: "Push notification token registration"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ POST /api/push-tokens working correctly. Tokens stored in push_tokens collection with correct user_id, expo_push_token, and device_type fields. Tested for both customer and driver users."
+
+  - task: "Enhanced reviews system"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ Reviews system fully functional. POST /api/reviews creates reviews with rating validation (1-5), prevents duplicate reviews, prevents reviews on non-completed jobs. GET /api/reviews/company/{id} and GET /api/reviews/job/{id} working. POST /api/reviews/{id}/respond allows company responses. Company ratings update automatically after reviews."
+
+  - task: "Location updates during job"
+    implemented: true
+    working: true
+    file: "server.py"
+    stuck_count: 0
+    priority: "high"
+    needs_retesting: false
+    status_history:
+      - working: true
+        agent: "testing"
+        comment: "✅ PUT /api/jobs/{id}/location working perfectly. Location stored as driver_location with correct lat/lng format. Multiple location updates work correctly. Coordinate validation working (rejects invalid lat/lng values outside valid ranges)."
+
+  - task: "Admin panel endpoints"
+    implemented: true
+    working: false
+    file: "server.py"
+    stuck_count: 1
+    priority: "high"
+    needs_retesting: true
+    status_history:
+      - working: false
+        agent: "testing"
+        comment: "❌ CRITICAL ISSUE: Duplicate admin endpoint definitions in server.py. Two sets of admin endpoints exist: 1) Lines 1640-1712 using user-based auth (require_admin expecting User with admin role), 2) Lines 2203-2370 using password-based auth (require_admin expecting password string). FastAPI uses the FIRST definition, but the /admin/login endpoint (line 2203) returns a password token that doesn't work with the first set of endpoints. This causes all admin endpoints to return 401 Unauthorized even with correct credentials. SOLUTION: Remove duplicate endpoints or ensure consistent authentication method across all admin endpoints."
+
 metadata:
   created_by: "main_agent"
   version: "1.0"
-  test_sequence: 2
+  test_sequence: 3
   run_ui: false
 
 test_plan:
-  current_focus: []
-  stuck_tasks: []
+  current_focus:
+    - "Admin panel endpoints"
+  stuck_tasks:
+    - "Admin panel endpoints"
   test_all: false
   test_priority: "high_first"
 
