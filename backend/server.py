@@ -1029,6 +1029,13 @@ async def create_quote(request: Request):
         "quote": quote
     })
     
+    # Send push notification
+    await send_push_notification(
+        service_request["customer_id"],
+        "New Quote Received!",
+        f"{company['business_name']} quoted ${quote['price']} - ETA {quote['eta_minutes']} min"
+    )
+    
     return {**quote, "_id": None}
 
 @api_router.put("/quotes/{quote_id}/accept")
