@@ -507,6 +507,19 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
         {!isDragging && <View style={styles.pulseRing} />}
       </View>
       
+      {/* My Location / Recenter Button */}
+      <TouchableOpacity 
+        style={[styles.recenterButton, !hasMovedFromOriginal && styles.recenterButtonInactive]}
+        onPress={handleRecenter}
+        activeOpacity={0.7}
+      >
+        <Ionicons 
+          name="locate" 
+          size={22} 
+          color={hasMovedFromOriginal ? COLORS.primary : COLORS.textSecondary} 
+        />
+      </TouchableOpacity>
+      
       {/* Instruction overlay */}
       <View style={styles.instructionOverlay}>
         <Text style={styles.instructionTitle}>Set your pickup spot</Text>
