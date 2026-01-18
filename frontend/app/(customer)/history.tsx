@@ -132,19 +132,36 @@ export default function HistoryScreen() {
               </View>
 
               {job.user_rating && (
-                <View style={styles.ratingRow}>
-                  <Text style={styles.ratingLabel}>Your Rating:</Text>
-                  <View style={styles.stars}>
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <Ionicons
-                        key={star}
-                        name={star <= job.user_rating.rating ? 'star' : 'star-outline'}
-                        size={16}
-                        color={COLORS.warning}
-                      />
-                    ))}
+                <View style={styles.ratingSection}>
+                  <View style={styles.ratingRow}>
+                    <Text style={styles.ratingLabel}>Your Rating:</Text>
+                    <View style={styles.stars}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Ionicons
+                          key={star}
+                          name={star <= job.user_rating.rating ? 'star' : 'star-outline'}
+                          size={16}
+                          color={COLORS.warning}
+                        />
+                      ))}
+                    </View>
                   </View>
+                  {job.user_rating.comment && (
+                    <Text style={styles.reviewComment} numberOfLines={2}>
+                      "{job.user_rating.comment}"
+                    </Text>
+                  )}
                 </View>
+              )}
+
+              {!job.user_rating && (
+                <TouchableOpacity 
+                  style={styles.rateServiceBtn}
+                  onPress={() => openReviewModal(job)}
+                >
+                  <Ionicons name="star-outline" size={16} color={COLORS.warning} />
+                  <Text style={styles.rateServiceText}>Rate this service</Text>
+                </TouchableOpacity>
               )}
 
               <View style={styles.cardActions}>
