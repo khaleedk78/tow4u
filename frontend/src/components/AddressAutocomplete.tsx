@@ -177,4 +177,10 @@ const styles = StyleSheet.create({
     fontSize: SIZES.body3,
     color: COLORS.textSecondary,
   },
+  suggestionType: {
+    fontSize: SIZES.body3 - 1,
+    color: COLORS.primary,
+    marginTop: 2,
+    fontStyle: 'italic',
+  },
 });
