@@ -82,12 +82,12 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
     // Add "Winnipeg MB Canada" to query for better local results
     const searchQuery = `${query}, Winnipeg, MB, Canada`;
     
-    // Winnipeg bounding box for focused results
+    // Winnipeg + surrounding area (expanded for more results)
     const winnipegBounds = {
-      minLat: 49.7,
-      maxLat: 50.1,
-      minLng: -97.3,
-      maxLng: -97.0,
+      minLat: 49.6,  // Expanded south
+      maxLat: 50.2,  // Expanded north
+      minLng: -97.4, // Expanded west
+      maxLng: -96.9, // Expanded east
     };
     
     const response = await fetch(
@@ -95,11 +95,12 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
       `q=${encodeURIComponent(searchQuery)}&` +
       `format=json&` +
       `addressdetails=1&` +
-      `limit=8&` + // Increased to 8 for more business results
+      `limit=15&` + // Increased to 15 for multiple locations
       `viewbox=${winnipegBounds.minLng},${winnipegBounds.minLat},${winnipegBounds.maxLng},${winnipegBounds.maxLat}&` +
-      `bounded=1&` + // Stay within Winnipeg bounds
+      `bounded=0&` + // Don't strictly enforce bounds (was 1, now 0 for more results)
       `extratags=1&` + // Get business info
-      `namedetails=1`, // Get name variations
+      `namedetails=1&` + // Get name variations
+      `dedupe=0`, // Don't remove duplicates (show all locations)
       {
         headers: {
           'User-Agent': 'TOW4U-RoadsideAssistance/1.0', // Required by Nominatim
@@ -113,7 +114,19 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
 
     const data = await response.json();
     
-    return data.map((item: any) => ({
+    // Filter to only show results reasonably close to Winnipeg
+    const winnipegCenter = { lat: 49.8951, lng: -97.1384 };
+    const filtered = data.filter((item: any) => {
+      const distance = calculateDistance(
+        winnipegCenter.lat,
+        winnipegCenter.lng,
+        parseFloat(item.lat),
+        parseFloat(item.lon)
+      );
+      return distance <= 50; // Within 50km of Winnipeg center
+    });
+    
+    return filtered.map((item: any) => ({
       placeId: item.place_id,
       displayName: item.display_name,
       address: formatNominatimAddress(item),
@@ -127,6 +140,25 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
     console.error('[Address Search] Error:', error);
     return [];
   }
+}
+
+// Calculate distance in km between two points (Haversine formula)
+function calculateDistance(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371; // Earth's radius in km
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  
+  const a = 
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+    Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
+
+function toRad(degrees: number): number {
+  return degrees * (Math.PI / 180);
 }
 
 function formatNominatimAddress(item: any): string {
