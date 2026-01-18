@@ -59,13 +59,17 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
       <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
       <style>
         * { margin: 0; padding: 0; box-sizing: border-box; }
-        html, body, #map { 
+        html, body { 
           width: 100%; 
           height: 100%; 
-          touch-action: none;
+          overflow: hidden;
           -webkit-touch-callout: none;
           -webkit-user-select: none;
           user-select: none;
+        }
+        #map { 
+          width: 100%; 
+          height: 100%;
         }
         
         /* Fixed center pin - Uber style */
@@ -79,7 +83,7 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
           transition: transform 0.2s cubic-bezier(0.25, 0.46, 0.45, 0.94);
         }
         .center-pin.dragging {
-          transform: translate(-50%, -120%);
+          transform: translate(-50%, -115%);
         }
         .pin-shadow {
           position: absolute;
@@ -152,14 +156,15 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
         .leaflet-control-zoom { display: none !important; }
         .leaflet-control-attribution { display: none !important; }
         
-        /* Smooth map transitions */
-        .leaflet-map-pane {
-          -webkit-transform: translate3d(0,0,0);
-          transform: translate3d(0,0,0);
+        /* Better touch handling */
+        .leaflet-container {
+          touch-action: none;
         }
-        .leaflet-tile-container {
-          -webkit-transform: translate3d(0,0,0);
-          transform: translate3d(0,0,0);
+        .leaflet-grab {
+          cursor: grab;
+        }
+        .leaflet-dragging .leaflet-grab {
+          cursor: grabbing;
         }
       </style>
     </head>
@@ -179,42 +184,52 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
       </div>
       
       <script>
+        // Improved touch zoom handler
+        L.Map.mergeOptions({
+          touchZoom: true,
+          bounceAtZoomLimits: true
+        });
+
         var map = L.map('map', {
           zoomControl: false,
           attributionControl: false,
           doubleClickZoom: true,
           scrollWheelZoom: true,
-          touchZoom: true,
           dragging: ${isEditable},
+          
+          // Improved touch zoom settings
+          touchZoom: true,
+          tap: false,
+          
+          // Smooth zoom settings
+          zoomSnap: 0,
+          zoomDelta: 1,
+          wheelDebounceTime: 40,
+          wheelPxPerZoomLevel: 60,
+          
+          // Smooth pan/drag settings
           inertia: true,
-          inertiaDeceleration: 3000,
-          inertiaMaxSpeed: 1500,
-          easeLinearity: 0.25,
-          zoomSnap: 0.1,
-          zoomDelta: 0.5,
-          wheelPxPerZoomLevel: 80,
-          tap: true,
-          tapTolerance: 15,
-          bounceAtZoomLimits: false
+          inertiaDeceleration: 2500,
+          inertiaMaxSpeed: 1200,
+          easeLinearity: 0.2,
+          
+          // Zoom limits
+          minZoom: 10,
+          maxZoom: 20
         }).setView([${lat}, ${lng}], 17);
         
         L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
           maxZoom: 20,
-          minZoom: 10,
-          updateWhenIdle: false,
-          updateWhenZooming: false,
-          keepBuffer: 4
+          minZoom: 10
         }).addTo(map);
         
         var pin = document.getElementById('pin');
         var shadow = document.getElementById('shadow');
         var pulse = document.getElementById('pulse');
-        var isPostingMessage = false;
-        var moveTimeout = null;
+        var isMoving = false;
+        var sendTimeout = null;
         
         function sendLocation() {
-          if (isPostingMessage) return;
-          isPostingMessage = true;
           var center = map.getCenter();
           var message = JSON.stringify({
             type: 'locationChanged',
@@ -228,51 +243,51 @@ export function HomeMapView({ latitude, longitude, address, onLocationChange, ed
           if (window.parent !== window) {
             window.parent.postMessage(message, '*');
           }
-          
-          setTimeout(function() { isPostingMessage = false; }, 50);
         }
         
-        map.on('movestart', function() {
-          if (moveTimeout) clearTimeout(moveTimeout);
-          pin.classList.add('dragging');
-          shadow.classList.add('dragging');
-          pulse.style.display = 'none';
-          
-          var msg = JSON.stringify({ type: 'dragStart' });
-          if (window.ReactNativeWebView) {
-            window.ReactNativeWebView.postMessage(msg);
+        function onMoveStart() {
+          if (!isMoving) {
+            isMoving = true;
+            pin.classList.add('dragging');
+            shadow.classList.add('dragging');
+            pulse.style.display = 'none';
+            
+            var msg = JSON.stringify({ type: 'dragStart' });
+            if (window.ReactNativeWebView) {
+              window.ReactNativeWebView.postMessage(msg);
+            }
           }
-          if (window.parent !== window) {
-            window.parent.postMessage(msg, '*');
-          }
-        });
+        }
         
-        map.on('move', function() {
-          // Throttled location updates during drag
-          if (moveTimeout) clearTimeout(moveTimeout);
-          moveTimeout = setTimeout(sendLocation, 100);
-        });
-        
-        map.on('moveend', function() {
+        function onMoveEnd() {
+          isMoving = false;
           pin.classList.remove('dragging');
           shadow.classList.remove('dragging');
           pulse.style.display = 'block';
+          
+          // Clear any pending send
+          if (sendTimeout) clearTimeout(sendTimeout);
           sendLocation();
           
           var msg = JSON.stringify({ type: 'dragEnd' });
           if (window.ReactNativeWebView) {
             window.ReactNativeWebView.postMessage(msg);
           }
-          if (window.parent !== window) {
-            window.parent.postMessage(msg, '*');
-          }
+        }
+        
+        // Listen to all movement events
+        map.on('movestart', onMoveStart);
+        map.on('zoomstart', onMoveStart);
+        map.on('moveend', onMoveEnd);
+        map.on('zoomend', onMoveEnd);
+        
+        // Throttled updates during movement
+        map.on('move', function() {
+          if (sendTimeout) clearTimeout(sendTimeout);
+          sendTimeout = setTimeout(sendLocation, 150);
         });
         
-        map.on('zoomend', function() {
-          sendLocation();
-        });
-        
-        // Initial location send
+        // Initial location
         setTimeout(sendLocation, 300);
       </script>
     </body>
