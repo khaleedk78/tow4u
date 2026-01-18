@@ -19,6 +19,7 @@ import { useAuth } from '@/src/context/AuthContext';
 import { useNotifications } from '@/src/context/NotificationContext';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
+import { BrandHeader } from '@/src/components/BrandHeader';
 
 export default function DriverHomeScreen() {
   const router = useRouter();
