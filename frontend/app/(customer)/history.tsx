@@ -13,6 +13,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
+import { ReviewModal } from '@/src/components/ReviewModal';
 
 export default function HistoryScreen() {
   const router = useRouter();
