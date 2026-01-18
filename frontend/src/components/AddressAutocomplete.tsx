@@ -79,11 +79,14 @@ export function AddressAutocomplete({ value, onAddressSelect, placeholder }: Add
 
       {showSuggestions && suggestions.length > 0 && (
         <View style={styles.suggestionsContainer}>
-          <FlatList
-            data={suggestions}
-            keyExtractor={(item) => item.placeId.toString()}
-            renderItem={({ item }) => (
+          <ScrollView 
+            style={styles.suggestionsList}
+            nestedScrollEnabled={true}
+            keyboardShouldPersistTaps="handled"
+          >
+            {suggestions.map((item) => (
               <TouchableOpacity
+                key={item.placeId.toString()}
                 style={styles.suggestionItem}
                 onPress={() => handleSelectSuggestion(item)}
               >
@@ -95,11 +98,8 @@ export function AddressAutocomplete({ value, onAddressSelect, placeholder }: Add
                   </Text>
                 </View>
               </TouchableOpacity>
-            )}
-            scrollEnabled={true}
-            nestedScrollEnabled={true}
-            style={styles.suggestionsList}
-          />
+            ))}
+          </ScrollView>
         </View>
       )}
     </View>
