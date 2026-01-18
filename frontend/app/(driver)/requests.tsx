@@ -222,6 +222,7 @@ export default function DriverRequestsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <BrandHeader />
       <View style={styles.header}>
         <Text style={styles.title}>Available Requests</Text>
         <TouchableOpacity onPress={onRefresh}>
