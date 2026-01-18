@@ -649,4 +649,20 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: COLORS.white,
   },
+  reviewedBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.success + '15',
+    marginHorizontal: SIZES.padding,
+    marginTop: SIZES.padding,
+    height: 48,
+    borderRadius: 12,
+    gap: 8,
+  },
+  reviewedText: {
+    fontSize: SIZES.body2,
+    fontWeight: '500',
+    color: COLORS.success,
+  },
 });
