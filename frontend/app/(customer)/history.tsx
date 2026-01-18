@@ -19,6 +19,8 @@ export default function HistoryScreen() {
   const router = useRouter();
   const [history, setHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [selectedJob, setSelectedJob] = useState<any>(null);
 
   useEffect(() => {
     fetchHistory();
@@ -27,12 +29,34 @@ export default function HistoryScreen() {
   const fetchHistory = async () => {
     try {
       const response = await api.get('/history');
-      setHistory(response.data);
+      // Fetch review status for each job
+      const jobsWithReviews = await Promise.all(
+        response.data.map(async (job: any) => {
+          try {
+            const reviewRes = await api.get(`/reviews/job/${job.job_id}`);
+            return { ...job, user_rating: reviewRes.data };
+          } catch {
+            return { ...job, user_rating: null };
+          }
+        })
+      );
+      setHistory(jobsWithReviews);
     } catch (error) {
       console.error('Failed to fetch history:', error);
     } finally {
       setLoading(false);
     }
+  };
+
+  const openReviewModal = (job: any) => {
+    setSelectedJob(job);
+    setShowReviewModal(true);
+  };
+
+  const handleReviewSuccess = () => {
+    setShowReviewModal(false);
+    setSelectedJob(null);
+    fetchHistory(); // Refresh to show the new review
   };
 
   const getServiceLabel = (type: string) => {
