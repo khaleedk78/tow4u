@@ -1211,6 +1211,13 @@ async def start_job(job_id: str, request: Request):
         "job_id": job_id
     })
     
+    # Send push notification to customer
+    await send_push_notification(
+        job["customer_id"],
+        "Driver is on the way! 🚗",
+        "Your tow truck driver has started the job and is heading to your location."
+    )
+    
     return {"message": "Job started"}
 
 @api_router.put("/jobs/{job_id}/complete")
