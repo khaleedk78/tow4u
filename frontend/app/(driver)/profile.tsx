@@ -15,6 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '@/src/context/AuthContext';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES } from '@/src/constants/theme';
+import { BrandHeader } from '@/src/components/BrandHeader';
 
 export default function DriverProfileScreen() {
   const router = useRouter();
