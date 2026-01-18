@@ -121,6 +121,7 @@ export default function CustomerRequestsScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
+      <BrandHeader />
       <View style={styles.header}>
         <Text style={styles.title}>My Requests</Text>
       </View>
