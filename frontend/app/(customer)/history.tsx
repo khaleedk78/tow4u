@@ -178,6 +178,20 @@ export default function HistoryScreen() {
           ))
         )}
       </ScrollView>
+
+      {/* Review Modal */}
+      {selectedJob && (
+        <ReviewModal
+          visible={showReviewModal}
+          onClose={() => {
+            setShowReviewModal(false);
+            setSelectedJob(null);
+          }}
+          onSuccess={handleReviewSuccess}
+          jobId={selectedJob.job_id}
+          companyName={selectedJob.company?.business_name || 'the service provider'}
+        />
+      )}
     </SafeAreaView>
   );
 }
