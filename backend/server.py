@@ -2318,6 +2318,19 @@ async def update_company_status(company_id: str, request: Request):
         "message": f"Your company has been {new_status}"
     })
     
+    # Send push notification
+    status_messages = {
+        "approved": f"🎉 Congratulations! {company['business_name']} has been approved. You can now start receiving requests!",
+        "rejected": f"Your company registration has been rejected. Please contact support for details.",
+        "suspended": f"Your company has been suspended. Please contact support immediately.",
+        "pending": f"Your company status has been changed to pending review."
+    }
+    await send_push_notification(
+        company["user_id"],
+        f"Company Status: {new_status.upper()}",
+        status_messages.get(new_status, f"Your company status updated to {new_status}")
+    )
+    
     return {"message": f"Company status updated to {new_status}"}
 
 @api_router.get("/admin/requests")
