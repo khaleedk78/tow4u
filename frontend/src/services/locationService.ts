@@ -69,8 +69,9 @@ function formatAddress(addr: Location.LocationGeocodedAddress): string {
 }
 
 /**
- * Search for addresses using Nominatim (OpenStreetMap)
+ * Search for addresses AND businesses using Nominatim (OpenStreetMap)
  * Free service, no API key required
+ * Searches for: street addresses, businesses, landmarks, POIs
  */
 export async function searchAddresses(query: string): Promise<AddressSuggestion[]> {
   if (!query || query.length < 3) {
@@ -78,18 +79,30 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
   }
 
   try {
-    // Bias search towards Winnipeg area
+    // Add "Winnipeg MB Canada" to query for better local results
+    const searchQuery = `${query}, Winnipeg, MB, Canada`;
+    
+    // Winnipeg bounding box for focused results
+    const winnipegBounds = {
+      minLat: 49.7,
+      maxLat: 50.1,
+      minLng: -97.3,
+      maxLng: -97.0,
+    };
+    
     const response = await fetch(
       `https://nominatim.openstreetmap.org/search?` +
-      `q=${encodeURIComponent(query)}&` +
+      `q=${encodeURIComponent(searchQuery)}&` +
       `format=json&` +
       `addressdetails=1&` +
-      `limit=5&` +
-      `viewbox=-97.3,-97.0,49.7,50.1&` + // Winnipeg bounding box
-      `bounded=1`,
+      `limit=8&` + // Increased to 8 for more business results
+      `viewbox=${winnipegBounds.minLng},${winnipegBounds.minLat},${winnipegBounds.maxLng},${winnipegBounds.maxLat}&` +
+      `bounded=1&` + // Stay within Winnipeg bounds
+      `extratags=1&` + // Get business info
+      `namedetails=1`, // Get name variations
       {
         headers: {
-          'User-Agent': 'TOW4U-App/1.0', // Required by Nominatim
+          'User-Agent': 'TOW4U-RoadsideAssistance/1.0', // Required by Nominatim
         },
       }
     );
@@ -104,6 +117,9 @@ export async function searchAddresses(query: string): Promise<AddressSuggestion[
       placeId: item.place_id,
       displayName: item.display_name,
       address: formatNominatimAddress(item),
+      businessName: item.namedetails?.name || item.name || null,
+      category: item.category,
+      type: item.type,
       lat: parseFloat(item.lat),
       lng: parseFloat(item.lon),
     }));
@@ -117,6 +133,15 @@ function formatNominatimAddress(item: any): string {
   const addr = item.address;
   const parts = [];
   
+  // If it's a business/POI, show the name first
+  if (item.category === 'amenity' || item.category === 'shop' || item.type === 'fuel' || 
+      item.type === 'restaurant' || item.type === 'hospital' || item.type === 'pharmacy') {
+    if (item.name) {
+      return item.name;
+    }
+  }
+  
+  // For regular addresses
   if (addr.house_number && addr.road) {
     parts.push(`${addr.house_number} ${addr.road}`);
   } else if (addr.road) {
