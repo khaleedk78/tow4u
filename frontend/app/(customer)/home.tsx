@@ -313,6 +313,17 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 4,
   },
+  mapSection: {
+    marginHorizontal: SIZES.padding,
+    marginTop: 12,
+    borderRadius: 16,
+    overflow: 'hidden',
+    shadowColor: COLORS.black,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 8,
+    elevation: 4,
+  },
   locationCard: {
     backgroundColor: COLORS.surface,
     marginHorizontal: SIZES.padding,
