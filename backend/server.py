@@ -3665,6 +3665,258 @@ async def delete_service_zone(zone_id: str, request: Request):
 
 # ==================== END PHASE 2 ====================
 
+# ==================== PHASE 3: CUSTOMER EXPERIENCE ====================
+
+# Payment Methods
+class PaymentMethodCreate(BaseModel):
+    type: str  # card, apple_pay, google_pay
+    card_last_four: Optional[str] = None
+    card_brand: Optional[str] = None
+    card_exp_month: Optional[int] = None
+    card_exp_year: Optional[int] = None
+    is_default: bool = False
+
+@api_router.get("/payment-methods")
+async def get_payment_methods(request: Request):
+    """Get user's saved payment methods"""
+    user = await require_auth(request)
+    
+    methods = await db.payment_methods.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0}
+    ).to_list(20)
+    
+    return [serialize_doc(m) for m in methods]
+
+@api_router.post("/payment-methods")
+async def add_payment_method(data: PaymentMethodCreate, request: Request):
+    """Add a new payment method"""
+    user = await require_auth(request)
+    
+    # If this is set as default, unset other defaults
+    if data.is_default:
+        await db.payment_methods.update_many(
+            {"user_id": user["user_id"]},
+            {"$set": {"is_default": False}}
+        )
+    
+    method_id = f"pm_{uuid.uuid4().hex[:12]}"
+    payment_method = {
+        "method_id": method_id,
+        "user_id": user["user_id"],
+        "type": data.type,
+        "card_last_four": data.card_last_four,
+        "card_brand": data.card_brand,
+        "card_exp_month": data.card_exp_month,
+        "card_exp_year": data.card_exp_year,
+        "is_default": data.is_default,
+        "created_at": datetime.now(timezone.utc)
+    }
+    
+    await db.payment_methods.insert_one(payment_method)
+    
+    return {"success": True, "method_id": method_id}
+
+@api_router.delete("/payment-methods/{method_id}")
+async def delete_payment_method(method_id: str, request: Request):
+    """Delete a payment method"""
+    user = await require_auth(request)
+    
+    result = await db.payment_methods.delete_one({
+        "method_id": method_id,
+        "user_id": user["user_id"]
+    })
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Payment method not found")
+    
+    return {"success": True}
+
+@api_router.put("/payment-methods/{method_id}/default")
+async def set_default_payment(method_id: str, request: Request):
+    """Set a payment method as default"""
+    user = await require_auth(request)
+    
+    # Unset all defaults
+    await db.payment_methods.update_many(
+        {"user_id": user["user_id"]},
+        {"$set": {"is_default": False}}
+    )
+    
+    # Set new default
+    result = await db.payment_methods.update_one(
+        {"method_id": method_id, "user_id": user["user_id"]},
+        {"$set": {"is_default": True}}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Payment method not found")
+    
+    return {"success": True}
+
+# Favorite Drivers
+@api_router.get("/favorite-drivers")
+async def get_favorite_drivers(request: Request):
+    """Get user's favorite drivers/companies"""
+    user = await require_auth(request)
+    
+    favorites = await db.favorite_drivers.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0}
+    ).to_list(50)
+    
+    # Enrich with company details
+    enriched = []
+    for fav in favorites:
+        company = await db.tow_companies.find_one(
+            {"company_id": fav["company_id"]},
+            {"_id": 0}
+        )
+        if company:
+            enriched.append({
+                **fav,
+                "company": serialize_doc(company)
+            })
+    
+    return enriched
+
+@api_router.post("/favorite-drivers/{company_id}")
+async def add_favorite_driver(company_id: str, request: Request):
+    """Add a driver/company to favorites"""
+    user = await require_auth(request)
+    
+    # Check if already favorited
+    existing = await db.favorite_drivers.find_one({
+        "user_id": user["user_id"],
+        "company_id": company_id
+    })
+    
+    if existing:
+        return {"success": True, "message": "Already in favorites"}
+    
+    await db.favorite_drivers.insert_one({
+        "user_id": user["user_id"],
+        "company_id": company_id,
+        "created_at": datetime.now(timezone.utc)
+    })
+    
+    return {"success": True}
+
+@api_router.delete("/favorite-drivers/{company_id}")
+async def remove_favorite_driver(company_id: str, request: Request):
+    """Remove a driver/company from favorites"""
+    user = await require_auth(request)
+    
+    await db.favorite_drivers.delete_one({
+        "user_id": user["user_id"],
+        "company_id": company_id
+    })
+    
+    return {"success": True}
+
+# Referral Program
+REFERRAL_REWARD = 10.0  # $10 credit for both referrer and referee
+
+@api_router.get("/referral")
+async def get_referral_info(request: Request):
+    """Get user's referral code and stats"""
+    user = await require_auth(request)
+    
+    # Generate or get referral code
+    referral = await db.referrals.find_one({"user_id": user["user_id"]})
+    
+    if not referral:
+        # Create referral code
+        code = f"TOW{user['user_id'][:6].upper()}"
+        referral = {
+            "user_id": user["user_id"],
+            "referral_code": code,
+            "total_referrals": 0,
+            "total_earned": 0,
+            "created_at": datetime.now(timezone.utc)
+        }
+        await db.referrals.insert_one(referral)
+    
+    # Get referral history
+    referred_users = await db.users.find(
+        {"referred_by": referral["referral_code"]},
+        {"_id": 0, "name": 1, "created_at": 1}
+    ).to_list(50)
+    
+    return {
+        "referral_code": referral["referral_code"],
+        "total_referrals": referral.get("total_referrals", 0),
+        "total_earned": referral.get("total_earned", 0),
+        "reward_amount": REFERRAL_REWARD,
+        "referred_users": [serialize_doc(u) for u in referred_users]
+    }
+
+@api_router.post("/referral/apply")
+async def apply_referral_code(request: Request):
+    """Apply a referral code"""
+    user = await require_auth(request)
+    body = await request.json()
+    code = body.get("code", "").upper()
+    
+    if not code:
+        raise HTTPException(status_code=400, detail="Referral code required")
+    
+    # Check if user already used a referral
+    if user.get("referred_by"):
+        raise HTTPException(status_code=400, detail="You have already used a referral code")
+    
+    # Find referrer
+    referrer = await db.referrals.find_one({"referral_code": code})
+    if not referrer:
+        raise HTTPException(status_code=404, detail="Invalid referral code")
+    
+    # Can't refer yourself
+    if referrer["user_id"] == user["user_id"]:
+        raise HTTPException(status_code=400, detail="You cannot use your own referral code")
+    
+    # Apply referral
+    await db.users.update_one(
+        {"user_id": user["user_id"]},
+        {"$set": {"referred_by": code}}
+    )
+    
+    # Add credit to both users
+    await db.user_credits.update_one(
+        {"user_id": user["user_id"]},
+        {"$inc": {"balance": REFERRAL_REWARD}},
+        upsert=True
+    )
+    await db.user_credits.update_one(
+        {"user_id": referrer["user_id"]},
+        {"$inc": {"balance": REFERRAL_REWARD}},
+        upsert=True
+    )
+    
+    # Update referrer stats
+    await db.referrals.update_one(
+        {"user_id": referrer["user_id"]},
+        {"$inc": {"total_referrals": 1, "total_earned": REFERRAL_REWARD}}
+    )
+    
+    return {
+        "success": True,
+        "credit_earned": REFERRAL_REWARD,
+        "message": f"You earned ${REFERRAL_REWARD} credit!"
+    }
+
+@api_router.get("/credits")
+async def get_user_credits(request: Request):
+    """Get user's credit balance"""
+    user = await require_auth(request)
+    
+    credits = await db.user_credits.find_one({"user_id": user["user_id"]})
+    
+    return {
+        "balance": credits.get("balance", 0) if credits else 0
+    }
+
+# ==================== END PHASE 3 ====================
+
 # Include the router in the main app
 app.include_router(api_router)
 
