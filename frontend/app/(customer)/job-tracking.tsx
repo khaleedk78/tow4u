@@ -199,6 +199,11 @@ export default function JobTrackingScreen() {
           )}
         </View>
 
+        {/* ETA Display - Shows live arrival estimate */}
+        {job.job_id && (job.status === 'accepted' || job.status === 'in_progress') && (
+          <ETADisplay jobId={job.job_id} status={job.status} />
+        )}
+
         {/* Company Info */}
         <View style={styles.companyCard}>
           <View style={styles.companyRow}>
