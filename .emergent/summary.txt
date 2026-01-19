@@ -1,0 +1,231 @@
+<analysis>
+
+**original_problem_statement**:
+Build a cross-platform mobile application (iOS + Android) similar to Uber, but for towing and roadside assistance.
+
+**PRODUCT REQUIREMENTS:**
+- **BUSINESS NAME:** TOW4U
+- **PRIMARY UI THEME:** Primary color: #6200EA
+- **APP ROLES:** Customer, Tow Company / Driver, Admin (Web Dashboard)
+- **CUSTOMER APP FEATURES:**
+    - Login, Home screen with GPS location, Photo upload.
+    - Track driver, in-app chat, Stripe payments (mocked), Rate and review.
+    - Vehicle Profiles, Saved Locations, Service History, Push Notifications, Emergency SOS, Loyalty Program.
+    - High-accuracy location detection.
+    - Destination address autocomplete, including searching for business names, biased towards Winnipeg, MB, Canada.
+    - **[New]** An interactive, Uber-style map on the home screen to view and adjust the pickup location.
+    - **[New]** A recenter button on the home screen map.
+- **TOW COMPANY / DRIVER APP FEATURES:**
+    - Onboarding and admin approval.
+    - View and bid on requests, in-app chat, navigation, job completion.
+    - Live-updating earnings dashboard.
+    - **[New]** In-App Navigation button to open the device's default map application.
+- **ADMIN FEATURES:**
+    - **[New]** A comprehensive web dashboard with analytics, live monitoring, user management, promo code management, and reporting.
+- **RECENT FEATURE REQUESTS (Implemented in this session):**
+    1.  **Enhanced Ratings & Reviews** (Frontend UI).
+    2.  **Branding Header:** A header with the T4U logo on all main screens.
+    3.  **In-App Navigation** for drivers.
+    4.  **Promotional System** (Promo Codes).
+    5.  **Interactive Home Screen Map** with Uber-style pin adjustment.
+    6.  **Advanced Admin Dashboard** (complete overhaul).
+
+**User's preferred language**: English
+
+**what currently exists?**
+A full-stack application with an Expo frontend and FastAPI backend. The app has a core user flow for customers to request service and drivers to accept jobs.
+
+Recent major feature implementations include:
+- **Enhanced Ratings & Reviews:** A frontend modal was created and integrated, allowing customers to submit star ratings and text reviews from the  and  screens.
+- **Branding Header:** A reusable  component now displays the company logo on all primary screens for both customers and drivers.
+- **In-App Driver Navigation:** A Navigate button on the driver's job details screen now opens the customer's location in the device's default map app (Google/Apple Maps).
+- **Promotional System:** Backend endpoints for creating and validating promo codes are implemented, along with a frontend UI on the  screen for customers to apply discount codes.
+- **Interactive Home Screen Map:** The customer home screen now features an interactive map using  that allows the user to adjust their pickup location by dragging the map under a fixed central pin, similar to Uber. It also includes a recenter button.
+
+**Last working item**:
+- Last item agent was working: A complete overhaul of the Admin Dashboard. The agent was tasked with adding 6 major feature categories: Analytics, Promo Code Management, Live Map View, Enhanced User Management, Reports/Exports, and a general UI redesign. The agent implemented the necessary backend API endpoints in  and completely replaced the content of  with a new, more complex dashboard leveraging Chart.js, Leaflet, and PapaParse.
+- Status: IN PROGRESS
+- Agent Testing Done: N
+- Which testing method agent to use? Manual testing. The agent should log in to the admin panel () and verify that all new sections (Dashboard, Companies, Customers, Promo Codes, Reports) load and function correctly. Specifically, check if the analytics charts render and if the data tables are populated.
+- User Testing Done: N
+
+**All Pending/In progress Issue list**:
+- Issue 1: The newly implemented Admin Dashboard is completely untested and may have significant bugs. (P0)
+- Issue 2: The  endpoint returned an empty array during agent testing, despite codes existing in the database. (P1)
+- Issue 3: The smoothness and functionality of the native home screen map's pinch-to-zoom and the functionality of the recenter button need user verification. (P2)
+- Issue 4: The fix for business name search (dual-search in ) needs explicit user confirmation that it returns multiple results as expected. (P2)
+
+**Issues Detail**:
+  - Issue 1: **New Admin Dashboard is Untested**
+     - Attempted fixes: None. The feature was just implemented.
+     - Next debug checklist:
+        1. Access  in a browser and attempt to log in.
+        2. Check the browser's developer console for any JavaScript errors.
+        3. Verify that the stats cards (Total Customers, etc.) show correct numbers.
+        4. Click through each tab (Dashboard, Companies, Customers, Promo Codes, Reports) to ensure they render without errors.
+        5. Check the backend logs () for any errors related to the new admin API endpoints.
+     - Why fix this issue and what will be achieved with the fix? This is a major new feature requested by the user. Ensuring it works is critical for administrative control over the application.
+     - Status:  NOT STARTED
+     - Is recurring issue? N
+     - Should Test frontend/backend/both after fix? Backend (Web UI)
+     - Blocked on other issue: None
+
+  - Issue 2: **Promo Code API Returns Empty Array**
+     - Attempted fixes: The agent verified codes exist in the database, but the API call from the command line returned . The agent suspected an auth issue but did not resolve it.
+     - Next debug checklist:
+        1. Examine the  function in .
+        2. The function does not have an  guard, so it should be public.
+        3. The issue is likely in how the database query or serialization is being handled. Add  statements inside the function to inspect the  variable before and after the  call and before the  statement.
+        4. Restart the backend and re-run the [] command.
+     - Why fix this issue and what will be achieved with the fix? The promo code feature on the frontend will not work if it cannot fetch the list of available codes to validate against.
+     - Status:  NOT STARTED
+     - Is recurring issue? Y
+     - Should Test frontend/backend/both after fix? Backend
+     - Blocked on other issue: None
+
+  - Issue 3: **Home Screen Map User Experience**
+     - Attempted fixes: The agent rewrote the component from a WebView-based solution to use  directly to improve gesture handling.
+     - Next debug checklist: This requires user feedback. The agent should ask the user to specifically test the pinch-to-zoom and the recenter button on their mobile device and report if the behavior is now smooth and correct.
+     - Why fix this issue and what will be achieved with the fix? This is a core part of the user experience for setting a pickup location, and it must feel fluid and intuitive like in major ride-sharing apps.
+     - Status:  USER VERIFICATION PENDING
+     - Is recurring issue? Y
+     - Should Test frontend/backend/both after fix? Frontend
+     - Blocked on other issue: None
+
+  - Issue 4: **Business Name Autocomplete**
+     - Attempted fixes: The agent implemented a dual-search in  to query for both addresses and points of interest.
+     - Next debug checklist: Ask the user to test by searching for Chrysler in the destination field again and confirm if multiple dealerships are now listed.
+     - Why fix this issue and what will be achieved with the fix? Improves user experience by allowing customers to easily find business locations as their destination.
+     - Status:  USER VERIFICATION PENDING
+     - Is recurring issue? N
+     - Should Test frontend/backend/both after fix? Frontend
+     - Blocked on other issue: None
+
+**In progress Task List**:
+- Task 1: Complete and verify the Admin Dashboard Overhaul. (P0)
+
+ **Task Detail**:
+  - Task 1:
+     - Where to resume: The code has been written and services restarted. The immediate next step is to perform comprehensive testing of the new admin dashboard at the  endpoint.
+     - What will be achieved with this? A powerful, feature-rich dashboard for managing the entire application, as requested by the user.
+     - Status:  IN PROGRESS
+     - Should Test frontend/backend/both after fix? Backend (Web UI)
+     - Blocked on something: No
+
+**Upcoming and Future Tasks**
+ Upcoming Tasks:
+  - P1: Fully enable and test Push Notifications in a dedicated development build (backend is ready, but disabled in Expo Go).
+  - P2: Implement Emergency SOS feature.
+ Future Tasks:
+  - Implement Fleet Management (multiple drivers per company account).
+  - Implement a Loyalty Program.
+
+**Completed work in this session**
+- **Features Implemented:**
+  - **Enhanced Ratings & Reviews UI:** Created  and integrated it into  and .
+  - **Branding Header:** Created  and added it to all customer and driver main screens.
+  - **In-App Driver Navigation:** Implemented navigation via  in .
+  - **Promotional Code System:** Added backend models, endpoints, and seeding in , and integrated a promo code input UI into .
+  - **Uber-Style Home Map:** Created and refined  to use native  for a smooth, interactive map with a fixed center pin and recenter button on the customer home screen.
+- **Bug Fixes:**
+  - **Business Search:** Implemented a dual-search mechanism to improve business name search results.
+  - **Map Interactivity:** Replaced a laggy WebView-based map with a native  implementation to fix pinch-to-zoom and dragging issues.
+
+**Earlier issues found/mentioned but not fixed**
+   - Issue 1: The  endpoint returns an empty array, which will break the promo code feature. The agent identified the symptom but did not debug and fix the root cause in .
+
+**Known issue recurrence from previous fork**
+  - None.
+
+**Code Architecture**
+
+
+**Key Technical Concepts**
+- **Frontend**: React Native, Expo, Expo Router, TypeScript
+- **Backend**: FastAPI (Python), MongoDB
+- **Maps**:  for native mobile maps, **Leaflet.js** and **OpenStreetMap** for the web-based admin dashboard map. The fixed center pin UI pattern is a key concept.
+- **External Linking**: Using  to launch external map applications.
+- **Admin Dashboard Tech**: The new dashboard uses plain HTML/CSS/JS with  for analytics,  for the live map, and  for CSV export functionality.
+
+**key DB schema**
+  - **promo_codes**: { , ,  ('percentage' or 'fixed'), , , ,  } (Newly added)
+
+**changes in tech stack**
+- The admin dashboard now implicitly depends on , , and  via CDN links in the HTML file.
+
+**All files of reference**
+1.  : Major additions for promo code endpoints and a suite of new admin analytics/management endpoints.
+2.  : Completely overwritten with a new, complex, single-page application for administration.
+3.  : Rewritten to use  directly, implementing an Uber-style map with a fixed pin and recenter button.
+4.  : Modified to integrate and interact with the new .
+5.  : New component to handle submitting ratings and reviews.
+6.   & : Modified to use the .
+7.  : Modified to add the promo code input UI and logic.
+8.  : Modified to implement the Navigate button functionality.
+9.  : New component for displaying the logo.
+10. Multiple screen files in  and  were updated to include the .
+
+**Areas that need refactoring**:
+- The  file has become extremely large (over 2500 lines) and contains logic for all features including auth, user actions, driver actions, and now a very large admin section. It urgently needs to be refactored into separate FastAPI routers for better organization and maintainability.
+- The new  is a massive single file containing HTML, CSS, and JavaScript. While functional, this monolithic approach is hard to maintain. A future improvement would be to use a proper frontend framework (like Vue or React) or at least separate the JS/CSS into their own files.
+
+**key api endpoints**
+- : Validates a promo code for a user.
+- : (BUGGED) Should return all active promo codes.
+- : [New] Fetches data for dashboard charts.
+- : [New] Fetches all promo codes for the admin panel.
+- : [New] Creates a new promo code.
+- : [New] Updates a promo code.
+- : [New] Deletes a promo code.
+
+**Critical Info for New Agent**
+- **IMMEDIATE TASK:** Your first priority is to thoroughly test the new admin dashboard at . It was a massive, single-step implementation and is completely unverified. Expect to find and fix bugs.
+- **Secondary Bug:** You must investigate why the  endpoint is returning an empty list. This is a blocker for the promo code feature. Check the logic in .
+- **User Verification:** You need to confirm with the user if the  implementation on the home screen has resolved their pinch-to-zoom/smoothness concerns. Also, confirm if the business search is working as expected.
+- **Refactoring :** While not an immediate task, be aware that the  file is critically oversized. Any significant new backend feature should ideally be preceded by refactoring the existing code into modular routers.
+
+**documents created in this job**
+- 
+- 
+- 
+
+**Last 10 User Messages and any pending HUMAN messages**
+1.  **The crosshair button isnt working. Also the pinch and zoom feature doesn't work properly. Is there another solution...**: User reports continued issues with the map. (Addressed by switching to )
+2.  **Can we also have a button on top of map which brings customer back to their exact location...**: User requests a recenter button. (Implemented)
+3.  **I want you to test the pinch and zoom on map. It bkt smooth and doesn't work properly**: User explicitly asks agent to test the map smoothness. (Led to debugging and final rewrite)
+4.  **Can we increase the map size by at 50 percent...**: User requests a larger map. (Implemented)
+5.  **The drag feature isnt smooth it seems more like a click and the zoom should be a pinch and zoom. Make it similar to Uber style**: User provides specific feedback on map interaction. (Led to Uber-style implementation)
+6.  **Can we make the maps view bigger and have it so customer is able to zoom in amd out and move the location pin...**: User asks for a bigger map and draggable pin. (Implemented)
+7.  **Its show my location on map as coordinates and lines. I want it to be interactive and detailed street view...**: User asks for a proper map, not just text. (Implemented)
+8.  **On the main dash where it shows my location address can we also have a map with my location as user like how uber does**: User's initial request for the home screen map. (Implemented)
+9.  **If I deploy this app will I be able to get apk file...**: User asks about APK generation. (Answered via )
+10. **how can we make the admin dash board better / all 6**: User requests a complete overhaul of the admin dashboard. (IN PROGRESS)
+
+**Project Health Check:**
+- **Broken:**
+    - The new **Admin Dashboard** is unverified and should be considered broken until tested.
+    - The **Promo Code** feature is partially broken due to the bug in the  endpoint.
+- **Mocked/Partially Implemented:**
+    - Push Notifications are gracefully disabled in Expo Go.
+
+**3rd Party Integrations**
+- Google OAuth - Uses Emergent's auth service.
+- OpenStreetMap (Nominatim) - Used for address and business name autocomplete.
+-  - For native map rendering.
+- , ,  - Used via CDN in the new .
+
+**Testing status**
+  - Testing agent used after significant changes: YES, but it was used on the wrong platform (web) to test a mobile-specific map issue, leading to incorrect conclusions.
+  - Troubleshoot agent used after agent stuck in loop: NO
+  - Test files created: None.
+  - Known regressions: None identified.
+
+**Credentials to test flow:**
+No user credentials required. The admin password for the dashboard is set as an environment variable () in .
+
+**What agent forgot to execute**
+- The agent did not test the new admin dashboard at all after a massive implementation.
+- The agent did not resolve the bug where the  endpoint returned an empty array, leaving a key feature partially broken.
+- The agent did not restart the expo server before handing off, which is a required step.
+
+</analysis>

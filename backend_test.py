@@ -10,7 +10,7 @@ from datetime import datetime, timezone, timedelta
 import time
 
 # Backend URL from environment
-BACKEND_URL = "https://tow4u-app-1.preview.emergentagent.com/api"
+BACKEND_URL = "https://tow4u-app-2.preview.emergentagent.com/api"
 
 class Colors:
     GREEN = '\033[92m'
