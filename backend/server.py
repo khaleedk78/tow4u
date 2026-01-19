@@ -3290,6 +3290,381 @@ async def get_broadcasts(request: Request):
 
 # ==================== END PHASE 1 ====================
 
+# ==================== PHASE 2: DRIVER & OPERATIONS ====================
+
+# Heat Map - Get demand zones
+@api_router.get("/heat-map")
+async def get_heat_map(request: Request):
+    """Get heat map data showing busy areas for drivers"""
+    user = await require_auth(request)
+    
+    # Get pending requests from last 24 hours
+    yesterday = datetime.now(timezone.utc) - timedelta(hours=24)
+    pending_requests = await db.service_requests.find({
+        "created_at": {"$gte": yesterday}
+    }).to_list(1000)
+    
+    # Group by area (grid of ~2km squares)
+    zones = {}
+    for req in pending_requests:
+        loc = req.get("pickup_location", {})
+        if loc.get("lat") and loc.get("lng"):
+            # Round to 2 decimal places (~1km precision)
+            grid_lat = round(loc["lat"], 2)
+            grid_lng = round(loc["lng"], 2)
+            key = f"{grid_lat},{grid_lng}"
+            
+            if key not in zones:
+                zones[key] = {
+                    "lat": grid_lat,
+                    "lng": grid_lng,
+                    "count": 0,
+                    "pending": 0,
+                    "service_types": {}
+                }
+            
+            zones[key]["count"] += 1
+            if req.get("status") == "pending":
+                zones[key]["pending"] += 1
+            
+            svc = req.get("service_type", "other")
+            zones[key]["service_types"][svc] = zones[key]["service_types"].get(svc, 0) + 1
+    
+    # Calculate intensity (0-1)
+    max_count = max([z["count"] for z in zones.values()]) if zones else 1
+    heat_data = []
+    for zone in zones.values():
+        intensity = zone["count"] / max_count
+        heat_data.append({
+            "lat": zone["lat"],
+            "lng": zone["lng"],
+            "intensity": round(intensity, 2),
+            "request_count": zone["count"],
+            "pending_count": zone["pending"],
+            "top_service": max(zone["service_types"], key=zone["service_types"].get) if zone["service_types"] else None
+        })
+    
+    # Sort by intensity
+    heat_data.sort(key=lambda x: x["intensity"], reverse=True)
+    
+    return {
+        "zones": heat_data,
+        "total_requests_24h": len(pending_requests),
+        "hot_zones": len([z for z in heat_data if z["intensity"] > 0.5])
+    }
+
+# Surge Pricing Configuration
+SURGE_CONFIG = {
+    "enabled": True,
+    "base_multiplier": 1.0,
+    "max_multiplier": 2.5,
+    "thresholds": [
+        {"pending_requests": 5, "multiplier": 1.2},
+        {"pending_requests": 10, "multiplier": 1.5},
+        {"pending_requests": 20, "multiplier": 1.8},
+        {"pending_requests": 30, "multiplier": 2.0},
+        {"pending_requests": 50, "multiplier": 2.5},
+    ]
+}
+
+@api_router.get("/surge-pricing")
+async def get_surge_pricing(request: Request):
+    """Get current surge pricing multiplier"""
+    # Get pending requests count
+    pending_count = await db.service_requests.count_documents({"status": "pending"})
+    
+    # Get surge config from DB or use default
+    config = await db.surge_config.find_one({}) or SURGE_CONFIG
+    
+    if not config.get("enabled", True):
+        return {"multiplier": 1.0, "reason": None, "enabled": False}
+    
+    multiplier = config.get("base_multiplier", 1.0)
+    reason = None
+    
+    for threshold in config.get("thresholds", SURGE_CONFIG["thresholds"]):
+        if pending_count >= threshold["pending_requests"]:
+            multiplier = threshold["multiplier"]
+            reason = f"High demand ({pending_count} pending requests)"
+    
+    return {
+        "multiplier": round(multiplier, 2),
+        "reason": reason,
+        "pending_requests": pending_count,
+        "enabled": True
+    }
+
+# Admin: Update Surge Config
+class SurgeConfigUpdate(BaseModel):
+    enabled: bool
+    base_multiplier: float = 1.0
+    max_multiplier: float = 2.5
+    thresholds: Optional[list] = None
+
+@api_router.put("/admin/surge-config")
+async def update_surge_config(data: SurgeConfigUpdate, request: Request):
+    """Update surge pricing configuration"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    config = {
+        "enabled": data.enabled,
+        "base_multiplier": data.base_multiplier,
+        "max_multiplier": data.max_multiplier,
+        "thresholds": data.thresholds or SURGE_CONFIG["thresholds"],
+        "updated_at": datetime.now(timezone.utc)
+    }
+    
+    await db.surge_config.update_one({}, {"$set": config}, upsert=True)
+    
+    return {"success": True, "config": config}
+
+@api_router.get("/admin/surge-config")
+async def get_surge_config(request: Request):
+    """Get surge pricing configuration"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    config = await db.surge_config.find_one({}, {"_id": 0}) or SURGE_CONFIG
+    return serialize_doc(config)
+
+# Scheduled Jobs
+class ScheduledJobRequest(BaseModel):
+    service_type: str
+    pickup_location: dict
+    pickup_address: str
+    destination_location: Optional[dict] = None
+    destination_address: Optional[str] = None
+    scheduled_time: str  # ISO format
+    notes: Optional[str] = None
+    photos: Optional[list] = None
+    vehicle_id: Optional[str] = None
+
+@api_router.post("/scheduled-requests")
+async def create_scheduled_request(data: ScheduledJobRequest, request: Request):
+    """Create a scheduled service request for future date"""
+    user = await require_auth(request)
+    
+    # Parse scheduled time
+    try:
+        scheduled_dt = datetime.fromisoformat(data.scheduled_time.replace('Z', '+00:00'))
+    except:
+        raise HTTPException(status_code=400, detail="Invalid scheduled time format")
+    
+    # Must be at least 1 hour in the future
+    if scheduled_dt <= datetime.now(timezone.utc) + timedelta(hours=1):
+        raise HTTPException(status_code=400, detail="Scheduled time must be at least 1 hour in the future")
+    
+    # Create scheduled request
+    request_id = f"sched_{uuid.uuid4().hex[:12]}"
+    scheduled_request = {
+        "request_id": request_id,
+        "user_id": user["user_id"],
+        "service_type": data.service_type,
+        "pickup_location": data.pickup_location,
+        "pickup_address": data.pickup_address,
+        "destination_location": data.destination_location,
+        "destination_address": data.destination_address,
+        "scheduled_time": scheduled_dt,
+        "notes": data.notes,
+        "photos": data.photos or [],
+        "vehicle_id": data.vehicle_id,
+        "status": "scheduled",
+        "is_scheduled": True,
+        "created_at": datetime.now(timezone.utc),
+        "reminder_sent": False
+    }
+    
+    await db.service_requests.insert_one(scheduled_request)
+    
+    return {"success": True, "request_id": request_id, "scheduled_time": scheduled_dt.isoformat()}
+
+@api_router.get("/scheduled-requests")
+async def get_scheduled_requests(request: Request):
+    """Get user's scheduled requests"""
+    user = await require_auth(request)
+    
+    requests = await db.service_requests.find({
+        "user_id": user["user_id"],
+        "is_scheduled": True,
+        "scheduled_time": {"$gte": datetime.now(timezone.utc)}
+    }, {"_id": 0}).sort("scheduled_time", 1).to_list(50)
+    
+    return [serialize_doc(r) for r in requests]
+
+@api_router.delete("/scheduled-requests/{request_id}")
+async def cancel_scheduled_request(request_id: str, request: Request):
+    """Cancel a scheduled request"""
+    user = await require_auth(request)
+    
+    result = await db.service_requests.delete_one({
+        "request_id": request_id,
+        "user_id": user["user_id"],
+        "is_scheduled": True,
+        "status": "scheduled"
+    })
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Scheduled request not found")
+    
+    return {"success": True}
+
+# Geofencing - Service Zones
+@api_router.get("/service-zones")
+async def get_service_zones():
+    """Get service zones (geofencing)"""
+    zones = await db.service_zones.find({}, {"_id": 0}).to_list(100)
+    
+    # Return default zone if none configured
+    if not zones:
+        return [{
+            "zone_id": "default",
+            "name": "Winnipeg Metro Area",
+            "type": "circle",
+            "center": {"lat": 49.8951, "lng": -97.1384},
+            "radius_km": 50,
+            "is_active": True,
+            "pricing_multiplier": 1.0
+        }]
+    
+    return [serialize_doc(z) for z in zones]
+
+@api_router.get("/check-service-zone")
+async def check_service_zone(lat: float, lng: float):
+    """Check if location is within service zone"""
+    zones = await db.service_zones.find({"is_active": True}, {"_id": 0}).to_list(100)
+    
+    # Default zone if none configured
+    if not zones:
+        zones = [{
+            "zone_id": "default",
+            "name": "Winnipeg Metro Area",
+            "type": "circle",
+            "center": {"lat": 49.8951, "lng": -97.1384},
+            "radius_km": 50,
+            "is_active": True,
+            "pricing_multiplier": 1.0
+        }]
+    
+    for zone in zones:
+        if zone["type"] == "circle":
+            distance = calculate_distance(
+                lat, lng,
+                zone["center"]["lat"], zone["center"]["lng"]
+            )
+            if distance <= zone["radius_km"]:
+                return {
+                    "in_service_zone": True,
+                    "zone_name": zone["name"],
+                    "pricing_multiplier": zone.get("pricing_multiplier", 1.0)
+                }
+    
+    return {
+        "in_service_zone": False,
+        "zone_name": None,
+        "message": "Location is outside service area"
+    }
+
+# Admin: Manage Service Zones
+class ServiceZoneCreate(BaseModel):
+    name: str
+    type: str = "circle"  # circle or polygon
+    center: Optional[dict] = None
+    radius_km: Optional[float] = None
+    polygon: Optional[list] = None  # List of {lat, lng} for polygon
+    pricing_multiplier: float = 1.0
+    is_active: bool = True
+
+@api_router.post("/admin/service-zones")
+async def create_service_zone(data: ServiceZoneCreate, request: Request):
+    """Create a new service zone"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    zone_id = f"zone_{uuid.uuid4().hex[:8]}"
+    zone = {
+        "zone_id": zone_id,
+        "name": data.name,
+        "type": data.type,
+        "center": data.center,
+        "radius_km": data.radius_km,
+        "polygon": data.polygon,
+        "pricing_multiplier": data.pricing_multiplier,
+        "is_active": data.is_active,
+        "created_at": datetime.now(timezone.utc)
+    }
+    
+    await db.service_zones.insert_one(zone)
+    
+    return {"success": True, "zone_id": zone_id}
+
+@api_router.get("/admin/service-zones")
+async def get_admin_service_zones(request: Request):
+    """Get all service zones for admin"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    zones = await db.service_zones.find({}, {"_id": 0}).to_list(100)
+    return [serialize_doc(z) for z in zones]
+
+@api_router.put("/admin/service-zones/{zone_id}")
+async def update_service_zone(zone_id: str, request: Request):
+    """Update a service zone"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    body = await request.json()
+    body["updated_at"] = datetime.now(timezone.utc)
+    
+    result = await db.service_zones.update_one(
+        {"zone_id": zone_id},
+        {"$set": body}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Zone not found")
+    
+    return {"success": True}
+
+@api_router.delete("/admin/service-zones/{zone_id}")
+async def delete_service_zone(zone_id: str, request: Request):
+    """Delete a service zone"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    result = await db.service_zones.delete_one({"zone_id": zone_id})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Zone not found")
+    
+    return {"success": True}
+
+# ==================== END PHASE 2 ====================
+
 # Include the router in the main app
 app.include_router(api_router)
 
