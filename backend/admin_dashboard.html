@@ -1978,9 +1978,179 @@
             originalShowSection(section);
             if (section === 'performance') loadPerformance();
             if (section === 'broadcasts') loadBroadcasts();
+            if (section === 'surge') loadSurgeConfig();
+            if (section === 'geofence') loadGeofenceData();
         };
 
         // ==================== END PHASE 1 ====================
+
+        // ==================== PHASE 2: SURGE & GEOFENCING ====================
+
+        // Surge Pricing
+        async function loadSurgeConfig() {
+            try {
+                // Get current surge status
+                const statusResponse = await fetch(`${API_BASE}/surge-pricing`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const status = await statusResponse.json();
+                
+                document.getElementById('currentMultiplier').textContent = status.multiplier + 'x';
+                document.getElementById('surgeReason').textContent = status.reason || 'Normal pricing';
+                document.getElementById('pendingCount').textContent = status.pending_requests || 0;
+                
+                // Get config
+                const configResponse = await fetch(`${API_BASE}/admin/surge-config`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const config = await configResponse.json();
+                
+                document.getElementById('surgeEnabled').value = config.enabled ? 'true' : 'false';
+                document.getElementById('baseMultiplier').value = config.base_multiplier || 1.0;
+                document.getElementById('maxMultiplier').value = config.max_multiplier || 2.5;
+            } catch (error) {
+                console.error('Failed to load surge config:', error);
+            }
+        }
+
+        async function saveSurgeConfig() {
+            try {
+                const config = {
+                    enabled: document.getElementById('surgeEnabled').value === 'true',
+                    base_multiplier: parseFloat(document.getElementById('baseMultiplier').value),
+                    max_multiplier: parseFloat(document.getElementById('maxMultiplier').value)
+                };
+                
+                await fetch(`${API_BASE}/admin/surge-config`, {
+                    method: 'PUT',
+                    headers: { 
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(config)
+                });
+                
+                alert('✅ Surge configuration saved!');
+                loadSurgeConfig();
+            } catch (error) {
+                alert('Failed to save configuration');
+            }
+        }
+
+        // Geofencing
+        let geofenceMap = null;
+        let zoneCircles = [];
+
+        async function loadGeofenceData() {
+            try {
+                // Initialize map if not already
+                if (!geofenceMap) {
+                    geofenceMap = L.map('geofenceMap').setView([49.8951, -97.1384], 10);
+                    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                        attribution: '© OpenStreetMap'
+                    }).addTo(geofenceMap);
+                }
+                
+                // Clear existing circles
+                zoneCircles.forEach(c => geofenceMap.removeLayer(c));
+                zoneCircles = [];
+                
+                // Load zones
+                const response = await fetch(`${API_BASE}/admin/service-zones`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const zones = await response.json();
+                
+                // Render zones on map and list
+                let html = '';
+                zones.forEach(zone => {
+                    if (zone.type === 'circle' && zone.center) {
+                        const circle = L.circle([zone.center.lat, zone.center.lng], {
+                            radius: (zone.radius_km || 50) * 1000,
+                            color: zone.is_active ? '#6200EA' : '#999',
+                            fillColor: zone.is_active ? '#6200EA' : '#999',
+                            fillOpacity: 0.2
+                        }).addTo(geofenceMap).bindPopup(`<b>${zone.name}</b><br>Radius: ${zone.radius_km}km`);
+                        zoneCircles.push(circle);
+                    }
+                    
+                    html += `
+                        <div style="background: var(--light-gray); padding: 16px; border-radius: 12px; margin-bottom: 12px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center;">
+                                <div>
+                                    <strong style="color: var(--text);">${zone.name}</strong>
+                                    <div style="font-size: 12px; color: var(--gray); margin-top: 4px;">
+                                        📍 Radius: ${zone.radius_km || 50}km | 💰 ${zone.pricing_multiplier || 1.0}x
+                                    </div>
+                                </div>
+                                <div style="display: flex; gap: 8px;">
+                                    <span class="badge ${zone.is_active ? 'badge-approved' : 'badge-rejected'}">
+                                        ${zone.is_active ? 'Active' : 'Inactive'}
+                                    </span>
+                                    ${zone.zone_id !== 'default' ? `<button class="btn btn-danger btn-sm" onclick="deleteZone('${zone.zone_id}')">🗑️</button>` : ''}
+                                </div>
+                            </div>
+                        </div>
+                    `;
+                });
+                
+                if (zones.length === 0) {
+                    html = '<p style="text-align: center; color: var(--gray);">No service zones defined. Using default 50km radius from Winnipeg.</p>';
+                }
+                
+                document.getElementById('zonesList').innerHTML = html;
+            } catch (error) {
+                console.error('Failed to load geofence data:', error);
+            }
+        }
+
+        async function showCreateZoneModal() {
+            const name = prompt('Zone Name (e.g., "Downtown Core"):');
+            if (!name) return;
+            
+            const radius = prompt('Radius in kilometers (default 50):', '50');
+            const multiplier = prompt('Pricing multiplier (default 1.0):', '1.0');
+            
+            try {
+                await fetch(`${API_BASE}/admin/service-zones`, {
+                    method: 'POST',
+                    headers: { 
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        name: name,
+                        type: 'circle',
+                        center: { lat: 49.8951, lng: -97.1384 },
+                        radius_km: parseFloat(radius) || 50,
+                        pricing_multiplier: parseFloat(multiplier) || 1.0,
+                        is_active: true
+                    })
+                });
+                
+                alert('✅ Service zone created!');
+                loadGeofenceData();
+            } catch (error) {
+                alert('Failed to create zone');
+            }
+        }
+
+        async function deleteZone(zoneId) {
+            if (!confirm('Delete this service zone?')) return;
+            
+            try {
+                await fetch(`${API_BASE}/admin/service-zones/${zoneId}`, {
+                    method: 'DELETE',
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                alert('Zone deleted');
+                loadGeofenceData();
+            } catch (error) {
+                alert('Failed to delete zone');
+            }
+        }
+
+        // ==================== END PHASE 2 ====================
 
         // Auto-refresh stats
         setInterval(() => {
