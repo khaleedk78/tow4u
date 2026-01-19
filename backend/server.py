@@ -2890,6 +2890,11 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Mount static files for logo and assets
+static_dir = ROOT_DIR / "static"
+if static_dir.exists():
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
 @app.on_event("shutdown")
 async def shutdown_db_client():
     client.close()
