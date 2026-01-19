@@ -3917,6 +3917,404 @@ async def get_user_credits(request: Request):
 
 # ==================== END PHASE 3 ====================
 
+# ==================== PHASE 4: BUSINESS TOOLS ====================
+
+# Support Tickets
+TICKET_CATEGORIES = ["billing", "service_issue", "driver_complaint", "app_bug", "suggestion", "other"]
+
+class SupportTicketCreate(BaseModel):
+    category: str
+    subject: str
+    message: str
+    related_job_id: Optional[str] = None
+
+@api_router.post("/support/tickets")
+async def create_support_ticket(data: SupportTicketCreate, request: Request):
+    """Create a new support ticket"""
+    user = await require_auth(request)
+    
+    ticket_id = f"ticket_{uuid.uuid4().hex[:12]}"
+    ticket = {
+        "ticket_id": ticket_id,
+        "user_id": user["user_id"],
+        "user_name": user.get("name"),
+        "user_email": user.get("email"),
+        "category": data.category,
+        "subject": data.subject,
+        "message": data.message,
+        "related_job_id": data.related_job_id,
+        "status": "open",
+        "priority": "normal",
+        "messages": [{
+            "sender": "user",
+            "message": data.message,
+            "timestamp": datetime.now(timezone.utc).isoformat()
+        }],
+        "created_at": datetime.now(timezone.utc),
+        "updated_at": datetime.now(timezone.utc)
+    }
+    
+    await db.support_tickets.insert_one(ticket)
+    
+    # Log audit event
+    await log_audit_event("ticket_created", user["user_id"], {"ticket_id": ticket_id})
+    
+    return {"success": True, "ticket_id": ticket_id}
+
+@api_router.get("/support/tickets")
+async def get_user_tickets(request: Request):
+    """Get user's support tickets"""
+    user = await require_auth(request)
+    
+    tickets = await db.support_tickets.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(50)
+    
+    return [serialize_doc(t) for t in tickets]
+
+@api_router.get("/support/tickets/{ticket_id}")
+async def get_ticket_details(ticket_id: str, request: Request):
+    """Get ticket details"""
+    user = await require_auth(request)
+    
+    ticket = await db.support_tickets.find_one(
+        {"ticket_id": ticket_id, "user_id": user["user_id"]},
+        {"_id": 0}
+    )
+    
+    if not ticket:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    
+    return serialize_doc(ticket)
+
+@api_router.post("/support/tickets/{ticket_id}/reply")
+async def reply_to_ticket(ticket_id: str, request: Request):
+    """Add a reply to a ticket"""
+    user = await require_auth(request)
+    body = await request.json()
+    message = body.get("message", "").strip()
+    
+    if not message:
+        raise HTTPException(status_code=400, detail="Message required")
+    
+    result = await db.support_tickets.update_one(
+        {"ticket_id": ticket_id, "user_id": user["user_id"]},
+        {
+            "$push": {"messages": {
+                "sender": "user",
+                "message": message,
+                "timestamp": datetime.now(timezone.utc).isoformat()
+            }},
+            "$set": {"updated_at": datetime.now(timezone.utc), "status": "awaiting_response"}
+        }
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    
+    return {"success": True}
+
+# Admin: Support Tickets
+@api_router.get("/admin/support/tickets")
+async def get_all_tickets(request: Request, status: Optional[str] = None):
+    """Get all support tickets for admin"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    query = {}
+    if status:
+        query["status"] = status
+    
+    tickets = await db.support_tickets.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return [serialize_doc(t) for t in tickets]
+
+@api_router.post("/admin/support/tickets/{ticket_id}/reply")
+async def admin_reply_ticket(ticket_id: str, request: Request):
+    """Admin reply to ticket"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    body = await request.json()
+    message = body.get("message", "").strip()
+    new_status = body.get("status", "in_progress")
+    
+    if not message:
+        raise HTTPException(status_code=400, detail="Message required")
+    
+    result = await db.support_tickets.update_one(
+        {"ticket_id": ticket_id},
+        {
+            "$push": {"messages": {
+                "sender": "admin",
+                "message": message,
+                "timestamp": datetime.now(timezone.utc).isoformat()
+            }},
+            "$set": {"updated_at": datetime.now(timezone.utc), "status": new_status}
+        }
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+    
+    await log_audit_event("ticket_replied", "admin", {"ticket_id": ticket_id})
+    
+    return {"success": True}
+
+# Insurance Integration
+class InsuranceInfo(BaseModel):
+    provider: str
+    policy_number: str
+    claim_number: Optional[str] = None
+    contact_phone: Optional[str] = None
+
+@api_router.post("/jobs/{job_id}/insurance")
+async def add_insurance_to_job(job_id: str, data: InsuranceInfo, request: Request):
+    """Add insurance information to a job"""
+    user = await require_auth(request)
+    
+    # Verify job belongs to user
+    job = await db.jobs.find_one({"job_id": job_id})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    service_request = await db.service_requests.find_one({"request_id": job["request_id"]})
+    if not service_request or service_request["user_id"] != user["user_id"]:
+        raise HTTPException(status_code=403, detail="Not authorized")
+    
+    insurance_data = {
+        "provider": data.provider,
+        "policy_number": data.policy_number,
+        "claim_number": data.claim_number,
+        "contact_phone": data.contact_phone,
+        "submitted_at": datetime.now(timezone.utc),
+        "status": "pending"
+    }
+    
+    await db.jobs.update_one(
+        {"job_id": job_id},
+        {"$set": {"insurance": insurance_data}}
+    )
+    
+    await log_audit_event("insurance_added", user["user_id"], {"job_id": job_id})
+    
+    return {"success": True}
+
+@api_router.get("/insurance/providers")
+async def get_insurance_providers():
+    """Get list of common insurance providers"""
+    return {
+        "providers": [
+            {"id": "mpi", "name": "Manitoba Public Insurance (MPI)"},
+            {"id": "intact", "name": "Intact Insurance"},
+            {"id": "wawanesa", "name": "Wawanesa Insurance"},
+            {"id": "cooperators", "name": "The Co-operators"},
+            {"id": "desjardins", "name": "Desjardins Insurance"},
+            {"id": "td", "name": "TD Insurance"},
+            {"id": "aviva", "name": "Aviva Canada"},
+            {"id": "allstate", "name": "Allstate Insurance"},
+            {"id": "caa", "name": "CAA Insurance"},
+            {"id": "other", "name": "Other"}
+        ]
+    }
+
+# Driver Expense Tracking
+class ExpenseCreate(BaseModel):
+    category: str  # fuel, maintenance, insurance, tolls, other
+    amount: float
+    description: str
+    date: Optional[str] = None
+    receipt_url: Optional[str] = None
+
+@api_router.post("/driver/expenses")
+async def add_expense(data: ExpenseCreate, request: Request):
+    """Add a new expense for driver"""
+    user = await require_auth(request)
+    
+    expense_id = f"exp_{uuid.uuid4().hex[:12]}"
+    expense = {
+        "expense_id": expense_id,
+        "user_id": user["user_id"],
+        "category": data.category,
+        "amount": data.amount,
+        "description": data.description,
+        "date": data.date or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "receipt_url": data.receipt_url,
+        "created_at": datetime.now(timezone.utc)
+    }
+    
+    await db.driver_expenses.insert_one(expense)
+    
+    return {"success": True, "expense_id": expense_id}
+
+@api_router.get("/driver/expenses")
+async def get_driver_expenses(request: Request, month: Optional[str] = None):
+    """Get driver's expenses"""
+    user = await require_auth(request)
+    
+    query = {"user_id": user["user_id"]}
+    
+    if month:
+        # Filter by month (format: YYYY-MM)
+        query["date"] = {"$regex": f"^{month}"}
+    
+    expenses = await db.driver_expenses.find(query, {"_id": 0}).sort("date", -1).to_list(200)
+    
+    # Calculate totals by category
+    totals = {}
+    grand_total = 0
+    for exp in expenses:
+        cat = exp.get("category", "other")
+        amount = exp.get("amount", 0)
+        totals[cat] = totals.get(cat, 0) + amount
+        grand_total += amount
+    
+    return {
+        "expenses": [serialize_doc(e) for e in expenses],
+        "totals_by_category": totals,
+        "grand_total": round(grand_total, 2)
+    }
+
+@api_router.delete("/driver/expenses/{expense_id}")
+async def delete_expense(expense_id: str, request: Request):
+    """Delete an expense"""
+    user = await require_auth(request)
+    
+    result = await db.driver_expenses.delete_one({
+        "expense_id": expense_id,
+        "user_id": user["user_id"]
+    })
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Expense not found")
+    
+    return {"success": True}
+
+# Document Storage
+ALLOWED_DOC_TYPES = ["license", "insurance", "registration", "certification", "other"]
+
+class DocumentUpload(BaseModel):
+    doc_type: str
+    name: str
+    file_url: str  # Base64 or URL
+    expiry_date: Optional[str] = None
+
+@api_router.post("/driver/documents")
+async def upload_document(data: DocumentUpload, request: Request):
+    """Upload a document"""
+    user = await require_auth(request)
+    
+    if data.doc_type not in ALLOWED_DOC_TYPES:
+        raise HTTPException(status_code=400, detail=f"Invalid document type. Allowed: {ALLOWED_DOC_TYPES}")
+    
+    doc_id = f"doc_{uuid.uuid4().hex[:12]}"
+    document = {
+        "doc_id": doc_id,
+        "user_id": user["user_id"],
+        "doc_type": data.doc_type,
+        "name": data.name,
+        "file_url": data.file_url,
+        "expiry_date": data.expiry_date,
+        "uploaded_at": datetime.now(timezone.utc),
+        "verified": False
+    }
+    
+    await db.driver_documents.insert_one(document)
+    
+    await log_audit_event("document_uploaded", user["user_id"], {"doc_id": doc_id, "type": data.doc_type})
+    
+    return {"success": True, "doc_id": doc_id}
+
+@api_router.get("/driver/documents")
+async def get_driver_documents(request: Request):
+    """Get driver's documents"""
+    user = await require_auth(request)
+    
+    documents = await db.driver_documents.find(
+        {"user_id": user["user_id"]},
+        {"_id": 0}
+    ).sort("uploaded_at", -1).to_list(50)
+    
+    # Check for expiring documents
+    now = datetime.now()
+    for doc in documents:
+        if doc.get("expiry_date"):
+            try:
+                expiry = datetime.strptime(doc["expiry_date"], "%Y-%m-%d")
+                days_until = (expiry - now).days
+                doc["days_until_expiry"] = days_until
+                doc["is_expiring_soon"] = days_until <= 30
+                doc["is_expired"] = days_until < 0
+            except:
+                pass
+    
+    return [serialize_doc(d) for d in documents]
+
+@api_router.delete("/driver/documents/{doc_id}")
+async def delete_document(doc_id: str, request: Request):
+    """Delete a document"""
+    user = await require_auth(request)
+    
+    result = await db.driver_documents.delete_one({
+        "doc_id": doc_id,
+        "user_id": user["user_id"]
+    })
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Document not found")
+    
+    await log_audit_event("document_deleted", user["user_id"], {"doc_id": doc_id})
+    
+    return {"success": True}
+
+# Audit Logs
+async def log_audit_event(action: str, user_id: str, details: dict = None):
+    """Log an audit event"""
+    await db.audit_logs.insert_one({
+        "action": action,
+        "user_id": user_id,
+        "details": details or {},
+        "timestamp": datetime.now(timezone.utc),
+        "ip_address": None  # Could be captured from request
+    })
+
+@api_router.get("/admin/audit-logs")
+async def get_audit_logs(request: Request, action: Optional[str] = None, limit: int = 100):
+    """Get audit logs for admin"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    query = {}
+    if action:
+        query["action"] = action
+    
+    logs = await db.audit_logs.find(query, {"_id": 0}).sort("timestamp", -1).to_list(limit)
+    
+    # Enrich with user info
+    enriched_logs = []
+    for log in logs:
+        user = await db.users.find_one({"user_id": log.get("user_id")}, {"_id": 0, "name": 1, "email": 1})
+        enriched_logs.append({
+            **serialize_doc(log),
+            "user": user
+        })
+    
+    return enriched_logs
+
+# ==================== END PHASE 4 ====================
+
 # Include the router in the main app
 app.include_router(api_router)
 
