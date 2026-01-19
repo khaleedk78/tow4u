@@ -2891,6 +2891,405 @@ async def admin_update_user_status(user_id: str, request: Request):
     
     return {"success": True, "status": new_status}
 
+# ==================== PHASE 1: NEW FEATURES ====================
+
+# Price Estimation Configuration
+PRICE_CONFIG = {
+    "base_fee": 50.0,  # Base service fee
+    "per_km": 3.50,    # Price per kilometer
+    "service_fees": {
+        "flat_tire": 35.0,
+        "dead_battery": 45.0,
+        "tow": 75.0,
+        "accident_recovery": 150.0,
+        "vehicle_stuck": 100.0,
+        "lockout": 50.0,
+        "other": 60.0
+    },
+    "time_multipliers": {
+        "night": 1.25,      # 10pm - 6am
+        "weekend": 1.15,    # Saturday/Sunday
+        "holiday": 1.5      # Major holidays
+    }
+}
+
+class PriceEstimateRequest(BaseModel):
+    service_type: str
+    pickup_lat: float
+    pickup_lng: float
+    destination_lat: Optional[float] = None
+    destination_lng: Optional[float] = None
+
+@api_router.post("/estimate-price")
+async def estimate_price(data: PriceEstimateRequest):
+    """Calculate estimated price for a service"""
+    service_fee = PRICE_CONFIG["service_fees"].get(data.service_type, 60.0)
+    base_fee = PRICE_CONFIG["base_fee"]
+    
+    # Calculate distance if destination provided (for towing)
+    distance_km = 0
+    if data.destination_lat and data.destination_lng:
+        distance_km = calculate_distance(
+            data.pickup_lat, data.pickup_lng,
+            data.destination_lat, data.destination_lng
+        )
+    
+    distance_fee = distance_km * PRICE_CONFIG["per_km"]
+    
+    # Check time multiplier
+    now = datetime.now()
+    multiplier = 1.0
+    multiplier_reason = None
+    
+    # Night hours (10pm - 6am)
+    if now.hour >= 22 or now.hour < 6:
+        multiplier = PRICE_CONFIG["time_multipliers"]["night"]
+        multiplier_reason = "Night service (10PM-6AM)"
+    # Weekend
+    elif now.weekday() >= 5:
+        multiplier = PRICE_CONFIG["time_multipliers"]["weekend"]
+        multiplier_reason = "Weekend service"
+    
+    subtotal = base_fee + service_fee + distance_fee
+    total = subtotal * multiplier
+    
+    return {
+        "breakdown": {
+            "base_fee": base_fee,
+            "service_fee": service_fee,
+            "distance_fee": round(distance_fee, 2),
+            "distance_km": round(distance_km, 1)
+        },
+        "multiplier": multiplier,
+        "multiplier_reason": multiplier_reason,
+        "subtotal": round(subtotal, 2),
+        "estimated_total": round(total, 2),
+        "price_range": {
+            "low": round(total * 0.85, 2),
+            "high": round(total * 1.15, 2)
+        },
+        "note": "Final price may vary based on driver quotes and specific conditions"
+    }
+
+@api_router.get("/estimate-eta/{job_id}")
+async def estimate_eta(job_id: str, request: Request):
+    """Calculate estimated time of arrival for driver"""
+    user = await require_auth(request)
+    
+    job = await db.jobs.find_one({"job_id": job_id})
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found")
+    
+    # Get request details
+    service_request = await db.service_requests.find_one({"request_id": job["request_id"]})
+    if not service_request:
+        raise HTTPException(status_code=404, detail="Request not found")
+    
+    pickup_location = service_request.get("pickup_location", {})
+    driver_location = job.get("driver_location")
+    
+    if not driver_location:
+        return {
+            "eta_minutes": None,
+            "eta_text": "Waiting for driver location",
+            "distance_km": None,
+            "status": job["status"]
+        }
+    
+    # Calculate distance
+    distance_km = calculate_distance(
+        driver_location["lat"], driver_location["lng"],
+        pickup_location["lat"], pickup_location["lng"]
+    )
+    
+    # Estimate time (average speed 40 km/h in city)
+    avg_speed_kmh = 40
+    eta_minutes = (distance_km / avg_speed_kmh) * 60
+    
+    # Format ETA text
+    if eta_minutes < 1:
+        eta_text = "Arriving now"
+    elif eta_minutes < 60:
+        eta_text = f"{int(eta_minutes)} min"
+    else:
+        hours = int(eta_minutes // 60)
+        mins = int(eta_minutes % 60)
+        eta_text = f"{hours}h {mins}m"
+    
+    return {
+        "eta_minutes": round(eta_minutes, 1),
+        "eta_text": eta_text,
+        "distance_km": round(distance_km, 2),
+        "driver_location": driver_location,
+        "pickup_location": pickup_location,
+        "status": job["status"]
+    }
+
+# Admin: Driver Performance Metrics
+@api_router.get("/admin/driver-performance")
+async def get_driver_performance(request: Request):
+    """Get driver performance metrics"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    # Get all companies with jobs
+    companies = await db.tow_companies.find({"status": "approved"}).to_list(100)
+    
+    performance_data = []
+    for company in companies:
+        company_id = company["company_id"]
+        
+        # Get all jobs for this company
+        jobs = await db.jobs.find({"company_id": company_id}).to_list(1000)
+        
+        total_jobs = len(jobs)
+        completed_jobs = len([j for j in jobs if j.get("status") == "completed"])
+        cancelled_jobs = len([j for j in jobs if j.get("status") == "cancelled"])
+        
+        # Calculate average response time (time from job accepted to started)
+        response_times = []
+        for job in jobs:
+            if job.get("started_at") and job.get("created_at"):
+                created = job["created_at"]
+                started = job["started_at"]
+                if isinstance(created, str):
+                    created = datetime.fromisoformat(created.replace('Z', '+00:00'))
+                if isinstance(started, str):
+                    started = datetime.fromisoformat(started.replace('Z', '+00:00'))
+                diff = (started - created).total_seconds() / 60  # in minutes
+                if diff > 0 and diff < 180:  # Valid response times under 3 hours
+                    response_times.append(diff)
+        
+        avg_response_time = sum(response_times) / len(response_times) if response_times else None
+        
+        # Calculate total revenue
+        total_revenue = sum(j.get("payment_amount", 0) for j in jobs if j.get("status") == "completed")
+        
+        # Get user details
+        user = await db.users.find_one({"user_id": company.get("user_id")})
+        
+        performance_data.append({
+            "company_id": company_id,
+            "business_name": company.get("business_name", "Unknown"),
+            "driver_name": user.get("name") if user else "Unknown",
+            "phone": company.get("phone"),
+            "rating": company.get("rating", 0),
+            "total_reviews": company.get("total_reviews", 0),
+            "total_jobs": total_jobs,
+            "completed_jobs": completed_jobs,
+            "cancelled_jobs": cancelled_jobs,
+            "completion_rate": round((completed_jobs / total_jobs * 100) if total_jobs > 0 else 0, 1),
+            "avg_response_time_mins": round(avg_response_time, 1) if avg_response_time else None,
+            "total_revenue": round(total_revenue, 2),
+            "status": company.get("status")
+        })
+    
+    # Sort by completion rate
+    performance_data.sort(key=lambda x: x["completion_rate"], reverse=True)
+    
+    return performance_data
+
+# Admin: Revenue Analytics
+@api_router.get("/admin/revenue-analytics")
+async def get_revenue_analytics(request: Request):
+    """Get detailed revenue analytics"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    now = datetime.now(timezone.utc)
+    
+    # Revenue by time period
+    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    week_start = today_start - timedelta(days=now.weekday())
+    month_start = today_start.replace(day=1)
+    year_start = today_start.replace(month=1, day=1)
+    
+    # Get completed jobs
+    completed_jobs = await db.jobs.find({"status": "completed"}).to_list(10000)
+    
+    today_revenue = 0
+    week_revenue = 0
+    month_revenue = 0
+    year_revenue = 0
+    total_revenue = 0
+    
+    daily_revenue = {}  # For chart
+    monthly_revenue = {}  # For chart
+    service_revenue = {}  # By service type
+    
+    for job in completed_jobs:
+        amount = job.get("payment_amount", 0)
+        total_revenue += amount
+        
+        completed_at = job.get("completed_at")
+        if completed_at:
+            if isinstance(completed_at, str):
+                completed_at = datetime.fromisoformat(completed_at.replace('Z', '+00:00'))
+            
+            if completed_at.tzinfo is None:
+                completed_at = completed_at.replace(tzinfo=timezone.utc)
+            
+            if completed_at >= today_start:
+                today_revenue += amount
+            if completed_at >= week_start:
+                week_revenue += amount
+            if completed_at >= month_start:
+                month_revenue += amount
+            if completed_at >= year_start:
+                year_revenue += amount
+            
+            # Daily breakdown (last 30 days)
+            day_key = completed_at.strftime("%Y-%m-%d")
+            daily_revenue[day_key] = daily_revenue.get(day_key, 0) + amount
+            
+            # Monthly breakdown
+            month_key = completed_at.strftime("%Y-%m")
+            monthly_revenue[month_key] = monthly_revenue.get(month_key, 0) + amount
+        
+        # Service type breakdown
+        request_id = job.get("request_id")
+        if request_id:
+            req = await db.service_requests.find_one({"request_id": request_id})
+            if req:
+                svc_type = req.get("service_type", "other")
+                service_revenue[svc_type] = service_revenue.get(svc_type, 0) + amount
+    
+    # Platform commission (15%)
+    commission_rate = 0.15
+    
+    return {
+        "summary": {
+            "today": round(today_revenue, 2),
+            "week": round(week_revenue, 2),
+            "month": round(month_revenue, 2),
+            "year": round(year_revenue, 2),
+            "total": round(total_revenue, 2),
+            "platform_commission": round(total_revenue * commission_rate, 2)
+        },
+        "daily_breakdown": [
+            {"date": k, "revenue": round(v, 2)} 
+            for k, v in sorted(daily_revenue.items())[-30:]
+        ],
+        "monthly_breakdown": [
+            {"month": k, "revenue": round(v, 2)} 
+            for k, v in sorted(monthly_revenue.items())[-12:]
+        ],
+        "by_service_type": [
+            {"service": k, "revenue": round(v, 2)} 
+            for k, v in sorted(service_revenue.items(), key=lambda x: x[1], reverse=True)
+        ]
+    }
+
+# Admin: Broadcast Push Notification
+class BroadcastRequest(BaseModel):
+    title: str
+    message: str
+    target: str = "all"  # "all", "customers", "drivers"
+
+@api_router.post("/admin/broadcast")
+async def broadcast_notification(data: BroadcastRequest, request: Request):
+    """Send push notification to users"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    # Get push tokens based on target
+    query = {}
+    if data.target == "customers":
+        # Get customer user IDs
+        customers = await db.users.find({"role": "customer"}).to_list(10000)
+        user_ids = [c["user_id"] for c in customers]
+        query = {"user_id": {"$in": user_ids}}
+    elif data.target == "drivers":
+        # Get driver user IDs
+        drivers = await db.users.find({"role": "driver"}).to_list(10000)
+        user_ids = [d["user_id"] for d in drivers]
+        query = {"user_id": {"$in": user_ids}}
+    
+    push_tokens = await db.push_tokens.find(query).to_list(10000)
+    
+    # Store broadcast in database for history
+    broadcast_id = f"broadcast_{uuid.uuid4().hex[:12]}"
+    await db.broadcasts.insert_one({
+        "broadcast_id": broadcast_id,
+        "title": data.title,
+        "message": data.message,
+        "target": data.target,
+        "recipients_count": len(push_tokens),
+        "created_at": datetime.now(timezone.utc),
+        "status": "sent"
+    })
+    
+    # Send notifications via Expo Push API
+    sent_count = 0
+    failed_count = 0
+    
+    if push_tokens:
+        expo_push_url = "https://exp.host/--/api/v2/push/send"
+        messages = []
+        
+        for pt in push_tokens:
+            token_value = pt.get("expo_push_token")
+            if token_value and token_value.startswith("ExponentPushToken"):
+                messages.append({
+                    "to": token_value,
+                    "title": data.title,
+                    "body": data.message,
+                    "sound": "default",
+                    "data": {"type": "broadcast", "broadcast_id": broadcast_id}
+                })
+        
+        if messages:
+            try:
+                async with httpx.AsyncClient() as client:
+                    response = await client.post(
+                        expo_push_url,
+                        json=messages,
+                        headers={"Content-Type": "application/json"}
+                    )
+                    if response.status_code == 200:
+                        sent_count = len(messages)
+                    else:
+                        failed_count = len(messages)
+            except Exception as e:
+                logger.error(f"Push notification error: {e}")
+                failed_count = len(messages)
+    
+    return {
+        "success": True,
+        "broadcast_id": broadcast_id,
+        "total_recipients": len(push_tokens),
+        "sent": sent_count,
+        "failed": failed_count
+    }
+
+# Admin: Get Broadcast History
+@api_router.get("/admin/broadcasts")
+async def get_broadcasts(request: Request):
+    """Get broadcast notification history"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    broadcasts = await db.broadcasts.find({}, {"_id": 0}).sort("created_at", -1).to_list(50)
+    return [serialize_doc(b) for b in broadcasts]
+
+# ==================== END PHASE 1 ====================
+
 # Include the router in the main app
 app.include_router(api_router)
 
