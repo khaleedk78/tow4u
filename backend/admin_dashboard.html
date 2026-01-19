@@ -2221,6 +2221,147 @@
 
         // ==================== END PHASE 2 ====================
 
+        // ==================== PHASE 4: SUPPORT & AUDIT ====================
+
+        // Support Tickets
+        async function loadTickets() {
+            try {
+                const status = document.getElementById('ticketStatusFilter').value;
+                const url = status ? `${API_BASE}/admin/support/tickets?status=${status}` : `${API_BASE}/admin/support/tickets`;
+                const response = await fetch(url, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const tickets = await response.json();
+                
+                // Update stats
+                const open = tickets.filter(t => t.status === 'open').length;
+                const inProgress = tickets.filter(t => t.status === 'in_progress' || t.status === 'awaiting_response').length;
+                const resolved = tickets.filter(t => t.status === 'resolved' || t.status === 'closed').length;
+                
+                document.getElementById('openTickets').textContent = open;
+                document.getElementById('inProgressTickets').textContent = inProgress;
+                document.getElementById('resolvedTickets').textContent = resolved;
+                
+                // Render table
+                if (tickets.length === 0) {
+                    document.getElementById('ticketsTable').innerHTML = '<p style="text-align: center; color: var(--gray); padding: 40px;">No tickets found</p>';
+                    return;
+                }
+                
+                let html = `<table>
+                    <thead><tr>
+                        <th>ID</th>
+                        <th>User</th>
+                        <th>Category</th>
+                        <th>Subject</th>
+                        <th>Status</th>
+                        <th>Created</th>
+                        <th>Actions</th>
+                    </tr></thead><tbody>`;
+                
+                tickets.forEach(t => {
+                    const statusClass = t.status === 'open' ? 'badge-rejected' : 
+                                       t.status === 'resolved' ? 'badge-approved' : 'badge-pending';
+                    html += `<tr>
+                        <td><code>${t.ticket_id.slice(-8)}</code></td>
+                        <td>${t.user_name || 'Unknown'}</td>
+                        <td>${t.category}</td>
+                        <td>${t.subject}</td>
+                        <td><span class="badge ${statusClass}">${t.status}</span></td>
+                        <td>${new Date(t.created_at).toLocaleDateString()}</td>
+                        <td>
+                            <button class="btn btn-primary btn-sm" onclick="replyToTicket('${t.ticket_id}')">Reply</button>
+                        </td>
+                    </tr>`;
+                });
+                
+                html += '</tbody></table>';
+                document.getElementById('ticketsTable').innerHTML = html;
+            } catch (error) {
+                console.error('Failed to load tickets:', error);
+            }
+        }
+
+        async function replyToTicket(ticketId) {
+            const message = prompt('Enter your reply:');
+            if (!message) return;
+            
+            const status = prompt('New status (in_progress/resolved/closed):', 'in_progress');
+            if (!status) return;
+            
+            try {
+                await fetch(`${API_BASE}/admin/support/tickets/${ticketId}/reply`, {
+                    method: 'POST',
+                    headers: { 
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ message, status })
+                });
+                alert('Reply sent!');
+                loadTickets();
+            } catch (error) {
+                alert('Failed to send reply');
+            }
+        }
+
+        // Audit Logs
+        async function loadAuditLogs() {
+            try {
+                const response = await fetch(`${API_BASE}/admin/audit-logs`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const logs = await response.json();
+                
+                if (logs.length === 0) {
+                    document.getElementById('auditLogsTable').innerHTML = '<p style="text-align: center; color: var(--gray); padding: 40px;">No audit logs yet</p>';
+                    return;
+                }
+                
+                let html = `<table>
+                    <thead><tr>
+                        <th>Timestamp</th>
+                        <th>Action</th>
+                        <th>User</th>
+                        <th>Details</th>
+                    </tr></thead><tbody>`;
+                
+                logs.forEach(log => {
+                    const actionIcon = {
+                        'ticket_created': '🎫',
+                        'ticket_replied': '💬',
+                        'document_uploaded': '📄',
+                        'document_deleted': '🗑️',
+                        'insurance_added': '🛡️',
+                        'login': '🔐',
+                        'logout': '🚪'
+                    }[log.action] || '📋';
+                    
+                    html += `<tr>
+                        <td>${new Date(log.timestamp).toLocaleString()}</td>
+                        <td>${actionIcon} ${log.action}</td>
+                        <td>${log.user?.name || log.user_id || 'System'}</td>
+                        <td><code style="font-size: 11px;">${JSON.stringify(log.details || {})}</code></td>
+                    </tr>`;
+                });
+                
+                html += '</tbody></table>';
+                document.getElementById('auditLogsTable').innerHTML = html;
+            } catch (error) {
+                console.error('Failed to load audit logs:', error);
+            }
+        }
+
+        // Update showSection to handle new sections
+        const originalShowSection2 = showSection;
+        showSection = function(section) {
+            originalShowSection2(section);
+            if (section === 'tickets') loadTickets();
+            if (section === 'audit') loadAuditLogs();
+        };
+
+        // ==================== END PHASE 4 ====================
+
         // Auto-refresh stats
         setInterval(() => {
             if (authToken) loadStats();
