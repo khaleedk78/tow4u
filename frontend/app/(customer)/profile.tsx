@@ -126,8 +126,8 @@ export default function CustomerProfileScreen() {
       id: 'help',
       title: 'Help & Support',
       icon: 'help-circle',
-      subtitle: 'FAQ and contact support',
-      onPress: () => Alert.alert('Support', 'Contact us at support@tow4u.com'),
+      subtitle: 'Create tickets and get assistance',
+      onPress: () => router.push('/(customer)/support'),
     },
     {
       id: 'about',
