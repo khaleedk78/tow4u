@@ -17,6 +17,7 @@ import { api } from '@/src/services/api';
 import { COLORS, SIZES, REQUEST_STATUS } from '@/src/constants/theme';
 import { LiveTrackingMap } from '@/src/components/LiveTrackingMap';
 import { ReviewModal } from '@/src/components/ReviewModal';
+import { ETADisplay } from '@/src/components/ETADisplay';
 
 export default function JobTrackingScreen() {
   const router = useRouter();
