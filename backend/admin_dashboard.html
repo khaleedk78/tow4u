@@ -1243,7 +1243,17 @@
                     if (job.request?.pickup_location) {
                         const marker = L.marker([job.request.pickup_location.lat, job.request.pickup_location.lng])
                             .addTo(liveMap)
-                            .bindPopup(`<b>Active Job</b><br>${job.company?.business_name || 'Unknown'}<br>Status: ${job.status}`);
+                            .bindPopup(`
+                                <div style="text-align: center; min-width: 150px;">
+                                    <b style="color: #6200EA;">📍 Active Job</b><br>
+                                    <span style="font-weight: bold;">${job.company?.business_name || 'Unknown Company'}</span><br>
+                                    <span style="color: #666;">Customer: ${job.customer?.name || 'Unknown'}</span><br>
+                                    <span style="color: #888;">Service: ${job.request?.service_type || 'N/A'}</span><br>
+                                    <span class="badge" style="background: ${job.status === 'in_progress' ? '#FF9800' : '#2196F3'}; color: white; padding: 2px 8px; border-radius: 10px; font-size: 11px;">
+                                        ${job.status === 'in_progress' ? '🚗 In Progress' : '✓ Accepted'}
+                                    </span>
+                                </div>
+                            `);
                         liveMarkers.push(marker);
                     }
                 });
