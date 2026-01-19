@@ -2472,6 +2472,413 @@ async def get_all_jobs(request: Request):
     
     return [serialize_doc(j) for j in jobs]
 
+@api_router.get("/admin/analytics")
+async def get_admin_analytics(request: Request):
+    """Get analytics data for charts"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    now = datetime.now(timezone.utc)
+    
+    # Revenue data - last 7 days
+    revenue_data = []
+    for i in range(6, -1, -1):
+        day_start = (now - timedelta(days=i)).replace(hour=0, minute=0, second=0, microsecond=0)
+        day_end = day_start + timedelta(days=1)
+        
+        pipeline = [
+            {"$match": {
+                "status": "completed",
+                "completed_at": {"$gte": day_start, "$lt": day_end}
+            }},
+            {"$group": {
+                "_id": None,
+                "total": {"$sum": "$payment_amount"},
+                "count": {"$sum": 1}
+            }}
+        ]
+        
+        result = await db.jobs.aggregate(pipeline).to_list(1)
+        revenue_data.append({
+            "date": day_start.strftime("%a"),
+            "revenue": result[0]["total"] if result else 0,
+            "jobs": result[0]["count"] if result else 0
+        })
+    
+    # Jobs by status
+    jobs_by_status = {}
+    for status in ["pending", "accepted", "in_progress", "completed", "cancelled"]:
+        count = await db.jobs.count_documents({"status": status})
+        jobs_by_status[status] = count
+    
+    # Requests by service type
+    pipeline = [
+        {"$group": {"_id": "$service_type", "count": {"$sum": 1}}}
+    ]
+    service_types_result = await db.service_requests.aggregate(pipeline).to_list(100)
+    requests_by_type = {item["_id"]: item["count"] for item in service_types_result}
+    
+    # Monthly revenue trend (last 6 months)
+    monthly_revenue = []
+    for i in range(5, -1, -1):
+        month_start = (now.replace(day=1) - timedelta(days=i*30)).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        if i > 0:
+            month_end = (month_start + timedelta(days=32)).replace(day=1)
+        else:
+            month_end = now
+        
+        pipeline = [
+            {"$match": {
+                "status": "completed",
+                "completed_at": {"$gte": month_start, "$lt": month_end}
+            }},
+            {"$group": {
+                "_id": None,
+                "total": {"$sum": "$payment_amount"}
+            }}
+        ]
+        
+        result = await db.jobs.aggregate(pipeline).to_list(1)
+        monthly_revenue.append({
+            "month": month_start.strftime("%b"),
+            "revenue": result[0]["total"] if result else 0
+        })
+    
+    # Top companies by completed jobs
+    pipeline = [
+        {"$match": {"status": "completed"}},
+        {"$group": {"_id": "$company_id", "count": {"$sum": 1}, "revenue": {"$sum": "$payment_amount"}}},
+        {"$sort": {"count": -1}},
+        {"$limit": 5}
+    ]
+    top_companies_result = await db.jobs.aggregate(pipeline).to_list(5)
+    
+    top_companies = []
+    for item in top_companies_result:
+        company = await db.tow_companies.find_one({"company_id": item["_id"]})
+        if company:
+            top_companies.append({
+                "name": company["business_name"],
+                "jobs": item["count"],
+                "revenue": item["revenue"]
+            })
+    
+    return {
+        "revenue_7_days": revenue_data,
+        "jobs_by_status": jobs_by_status,
+        "requests_by_type": requests_by_type,
+        "monthly_revenue": monthly_revenue,
+        "top_companies": top_companies
+    }
+
+@api_router.get("/admin/live-data")
+async def get_admin_live_data(request: Request):
+    """Get live data for map and monitoring"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    # Active jobs with locations
+    active_jobs = await db.jobs.find(
+        {"status": {"$in": ["accepted", "in_progress"]}},
+        {"_id": 0}
+    ).to_list(100)
+    
+    enriched_jobs = []
+    for job in active_jobs:
+        req = await db.service_requests.find_one({"request_id": job["request_id"]}, {"_id": 0})
+        company = await db.tow_companies.find_one({"company_id": job["company_id"]}, {"_id": 0})
+        customer = await db.users.find_one({"user_id": job.get("customer_id")}, {"_id": 0})
+        
+        enriched_jobs.append({
+            **serialize_doc(job),
+            "request": serialize_doc(req) if req else None,
+            "company": serialize_doc(company) if company else None,
+            "customer": serialize_doc(customer) if customer else None
+        })
+    
+    # Online drivers (drivers who updated location in last 5 mins)
+    five_mins_ago = datetime.now(timezone.utc) - timedelta(minutes=5)
+    online_drivers = await db.driver_locations.find(
+        {"updated_at": {"$gte": five_mins_ago}},
+        {"_id": 0}
+    ).to_list(100)
+    
+    # Pending requests
+    pending_requests = await db.service_requests.find(
+        {"status": "pending"},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(50)
+    
+    return {
+        "active_jobs": enriched_jobs,
+        "online_drivers": [serialize_doc(d) for d in online_drivers],
+        "pending_requests": [serialize_doc(r) for r in pending_requests]
+    }
+
+@api_router.get("/admin/promo-codes")
+async def admin_get_promo_codes(request: Request):
+    """Get all promo codes for admin"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    codes = await db.promo_codes.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return [serialize_doc(code) for code in codes]
+
+@api_router.post("/admin/promo-codes")
+async def admin_create_promo_code(request: Request):
+    """Create a new promo code"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    body = await request.json()
+    code = body.get("code", "").strip().upper()
+    
+    if not code:
+        raise HTTPException(status_code=400, detail="Code is required")
+    
+    existing = await db.promo_codes.find_one({"code": code})
+    if existing:
+        raise HTTPException(status_code=400, detail="Promo code already exists")
+    
+    promo = {
+        "code": code,
+        "discount_percent": body.get("discount_percent", 10),
+        "discount_max": body.get("discount_max"),
+        "min_order": body.get("min_order"),
+        "usage_limit": body.get("usage_limit"),
+        "valid_until": datetime.fromisoformat(body["valid_until"].replace("Z", "+00:00")) if body.get("valid_until") else None,
+        "times_used": 0,
+        "is_active": True,
+        "created_at": datetime.now(timezone.utc)
+    }
+    
+    await db.promo_codes.insert_one(promo)
+    return {"success": True, "code": code}
+
+@api_router.put("/admin/promo-codes/{code}")
+async def admin_update_promo_code(code: str, request: Request):
+    """Update a promo code"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    body = await request.json()
+    
+    update_data = {}
+    if "discount_percent" in body:
+        update_data["discount_percent"] = body["discount_percent"]
+    if "discount_max" in body:
+        update_data["discount_max"] = body["discount_max"]
+    if "min_order" in body:
+        update_data["min_order"] = body["min_order"]
+    if "usage_limit" in body:
+        update_data["usage_limit"] = body["usage_limit"]
+    if "is_active" in body:
+        update_data["is_active"] = body["is_active"]
+    if "valid_until" in body:
+        update_data["valid_until"] = datetime.fromisoformat(body["valid_until"].replace("Z", "+00:00")) if body["valid_until"] else None
+    
+    result = await db.promo_codes.update_one(
+        {"code": code.upper()},
+        {"$set": update_data}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Promo code not found")
+    
+    return {"success": True}
+
+@api_router.delete("/admin/promo-codes/{code}")
+async def admin_delete_promo_code(code: str, request: Request):
+    """Delete a promo code"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    result = await db.promo_codes.delete_one({"code": code.upper()})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Promo code not found")
+    
+    return {"success": True}
+
+@api_router.get("/admin/export/{data_type}")
+async def admin_export_data(data_type: str, request: Request):
+    """Export data as CSV"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    import csv
+    import io
+    
+    output = io.StringIO()
+    
+    if data_type == "customers":
+        customers = await db.users.find({"role": "customer"}, {"_id": 0}).to_list(10000)
+        if customers:
+            writer = csv.DictWriter(output, fieldnames=["user_id", "name", "email", "phone", "created_at"])
+            writer.writeheader()
+            for c in customers:
+                writer.writerow({
+                    "user_id": c.get("user_id", ""),
+                    "name": c.get("name", ""),
+                    "email": c.get("email", ""),
+                    "phone": c.get("phone", ""),
+                    "created_at": c.get("created_at", "")
+                })
+    
+    elif data_type == "companies":
+        companies = await db.tow_companies.find({}, {"_id": 0}).to_list(10000)
+        if companies:
+            writer = csv.DictWriter(output, fieldnames=["company_id", "business_name", "status", "rating", "completed_jobs", "created_at"])
+            writer.writeheader()
+            for c in companies:
+                writer.writerow({
+                    "company_id": c.get("company_id", ""),
+                    "business_name": c.get("business_name", ""),
+                    "status": c.get("status", ""),
+                    "rating": c.get("rating", 0),
+                    "completed_jobs": c.get("completed_jobs", 0),
+                    "created_at": c.get("created_at", "")
+                })
+    
+    elif data_type == "jobs":
+        jobs = await db.jobs.find({}, {"_id": 0}).to_list(10000)
+        if jobs:
+            writer = csv.DictWriter(output, fieldnames=["job_id", "company_id", "customer_id", "status", "payment_amount", "created_at", "completed_at"])
+            writer.writeheader()
+            for j in jobs:
+                writer.writerow({
+                    "job_id": j.get("job_id", ""),
+                    "company_id": j.get("company_id", ""),
+                    "customer_id": j.get("customer_id", ""),
+                    "status": j.get("status", ""),
+                    "payment_amount": j.get("payment_amount", 0),
+                    "created_at": j.get("created_at", ""),
+                    "completed_at": j.get("completed_at", "")
+                })
+    
+    elif data_type == "revenue":
+        jobs = await db.jobs.find({"status": "completed"}, {"_id": 0}).to_list(10000)
+        if jobs:
+            writer = csv.DictWriter(output, fieldnames=["job_id", "company_id", "payment_amount", "completed_at"])
+            writer.writeheader()
+            for j in jobs:
+                writer.writerow({
+                    "job_id": j.get("job_id", ""),
+                    "company_id": j.get("company_id", ""),
+                    "payment_amount": j.get("payment_amount", 0),
+                    "completed_at": j.get("completed_at", "")
+                })
+    else:
+        raise HTTPException(status_code=400, detail="Invalid data type")
+    
+    csv_content = output.getvalue()
+    
+    from fastapi.responses import Response
+    return Response(
+        content=csv_content,
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={data_type}_export.csv"}
+    )
+
+@api_router.get("/admin/user/{user_id}/history")
+async def admin_get_user_history(user_id: str, request: Request):
+    """Get detailed history for a user"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    user = await db.users.find_one({"user_id": user_id}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    # Get user's requests
+    requests = await db.service_requests.find(
+        {"customer_id": user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    # Get user's jobs (as customer)
+    jobs = await db.jobs.find(
+        {"customer_id": user_id},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(100)
+    
+    # Get user's reviews
+    reviews = await db.reviews.find(
+        {"customer_id": user_id},
+        {"_id": 0}
+    ).to_list(100)
+    
+    # Calculate stats
+    total_spent = sum(j.get("payment_amount", 0) for j in jobs if j.get("status") == "completed")
+    
+    return {
+        "user": serialize_doc(user),
+        "requests": [serialize_doc(r) for r in requests],
+        "jobs": [serialize_doc(j) for j in jobs],
+        "reviews": [serialize_doc(r) for r in reviews],
+        "stats": {
+            "total_requests": len(requests),
+            "completed_jobs": len([j for j in jobs if j.get("status") == "completed"]),
+            "total_spent": total_spent,
+            "avg_rating_given": sum(r.get("rating", 0) for r in reviews) / len(reviews) if reviews else 0
+        }
+    }
+
+@api_router.put("/admin/user/{user_id}/status")
+async def admin_update_user_status(user_id: str, request: Request):
+    """Update user status (suspend/activate)"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    require_admin(token)
+    
+    body = await request.json()
+    new_status = body.get("status")  # "active" or "suspended"
+    
+    result = await db.users.update_one(
+        {"user_id": user_id},
+        {"$set": {"status": new_status, "updated_at": datetime.now(timezone.utc)}}
+    )
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="User not found")
+    
+    return {"success": True, "status": new_status}
+
 # Include the router in the main app
 app.include_router(api_router)
 
