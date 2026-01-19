@@ -69,10 +69,24 @@ export default function DriverProfileScreen() {
     },
     {
       id: 'earnings',
-      title: 'Earnings History',
+      title: 'Earnings Dashboard',
       icon: 'wallet',
       subtitle: 'View detailed earnings report',
-      onPress: () => Alert.alert('Coming Soon', 'Detailed earnings will be available soon.'),
+      onPress: () => router.push('/(driver)/earnings'),
+    },
+    {
+      id: 'expenses',
+      title: 'Expense Tracker',
+      icon: 'receipt',
+      subtitle: 'Track fuel, maintenance & more',
+      onPress: () => router.push('/(driver)/expenses'),
+    },
+    {
+      id: 'documents',
+      title: 'My Documents',
+      icon: 'document-text',
+      subtitle: 'License, insurance & certifications',
+      onPress: () => router.push('/(driver)/documents'),
     },
     {
       id: 'switch',
