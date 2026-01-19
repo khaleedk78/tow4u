@@ -1709,6 +1709,163 @@
             window.open(`${API_BASE}/admin/export/${type}?token=${authToken}`, '_blank');
         }
 
+        // ==================== PHASE 1: NEW FEATURES ====================
+
+        // Driver Performance
+        async function loadPerformance() {
+            try {
+                const response = await fetch(`${API_BASE}/admin/driver-performance`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const drivers = await response.json();
+                
+                // Calculate averages
+                const avgRating = drivers.length > 0 
+                    ? (drivers.reduce((sum, d) => sum + (d.rating || 0), 0) / drivers.length).toFixed(1)
+                    : '-';
+                const avgCompletion = drivers.length > 0 
+                    ? (drivers.reduce((sum, d) => sum + (d.completion_rate || 0), 0) / drivers.length).toFixed(0) + '%'
+                    : '-';
+                const driversWithResponse = drivers.filter(d => d.avg_response_time_mins);
+                const avgResponse = driversWithResponse.length > 0 
+                    ? Math.round(driversWithResponse.reduce((sum, d) => sum + d.avg_response_time_mins, 0) / driversWithResponse.length) + ' min'
+                    : '-';
+                
+                document.getElementById('avgRating').textContent = avgRating;
+                document.getElementById('avgCompletion').textContent = avgCompletion;
+                document.getElementById('avgResponse').textContent = avgResponse;
+                
+                // Render table
+                if (drivers.length === 0) {
+                    document.getElementById('performanceTable').innerHTML = '<p style="text-align: center; color: var(--gray); padding: 40px;">No driver data yet</p>';
+                    return;
+                }
+                
+                let html = `<table>
+                    <thead><tr>
+                        <th>Rank</th>
+                        <th>Company</th>
+                        <th>Driver</th>
+                        <th>Rating</th>
+                        <th>Completed</th>
+                        <th>Completion %</th>
+                        <th>Avg Response</th>
+                        <th>Revenue</th>
+                    </tr></thead><tbody>`;
+                
+                drivers.forEach((d, i) => {
+                    const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `#${i+1}`;
+                    html += `<tr>
+                        <td>${medal}</td>
+                        <td><strong>${d.business_name}</strong></td>
+                        <td>${d.driver_name}</td>
+                        <td>⭐ ${(d.rating || 0).toFixed(1)}</td>
+                        <td>${d.completed_jobs}/${d.total_jobs}</td>
+                        <td><span class="badge ${d.completion_rate >= 90 ? 'badge-approved' : d.completion_rate >= 70 ? 'badge-pending' : 'badge-rejected'}">${d.completion_rate}%</span></td>
+                        <td>${d.avg_response_time_mins ? d.avg_response_time_mins + ' min' : '-'}</td>
+                        <td>$${d.total_revenue.toLocaleString()}</td>
+                    </tr>`;
+                });
+                
+                html += '</tbody></table>';
+                document.getElementById('performanceTable').innerHTML = html;
+            } catch (error) {
+                console.error('Failed to load performance:', error);
+            }
+        }
+
+        // Broadcasts
+        async function loadBroadcasts() {
+            try {
+                const response = await fetch(`${API_BASE}/admin/broadcasts`, {
+                    headers: { 'Authorization': `Bearer ${authToken}` }
+                });
+                const broadcasts = await response.json();
+                
+                if (broadcasts.length === 0) {
+                    document.getElementById('broadcastHistory').innerHTML = '<p style="text-align: center; color: var(--gray); padding: 20px;">No broadcasts sent yet</p>';
+                    return;
+                }
+                
+                let html = '<div style="display: flex; flex-direction: column; gap: 12px;">';
+                broadcasts.forEach(b => {
+                    const date = new Date(b.created_at).toLocaleDateString();
+                    const time = new Date(b.created_at).toLocaleTimeString();
+                    const targetLabel = b.target === 'all' ? '👥 All Users' : b.target === 'customers' ? '🧑 Customers' : '🚗 Drivers';
+                    
+                    html += `
+                        <div style="background: var(--light-gray); padding: 16px; border-radius: 12px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <strong style="color: var(--primary);">${b.title}</strong>
+                                <span style="font-size: 12px; color: var(--gray);">${date} ${time}</span>
+                            </div>
+                            <p style="margin: 0 0 8px 0; color: var(--text);">${b.message}</p>
+                            <div style="display: flex; gap: 12px; font-size: 12px; color: var(--gray);">
+                                <span>${targetLabel}</span>
+                                <span>📤 ${b.recipients_count} recipients</span>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += '</div>';
+                document.getElementById('broadcastHistory').innerHTML = html;
+            } catch (error) {
+                console.error('Failed to load broadcasts:', error);
+            }
+        }
+
+        async function sendBroadcast() {
+            const title = document.getElementById('broadcastTitle').value.trim();
+            const message = document.getElementById('broadcastMessage').value.trim();
+            const target = document.getElementById('broadcastTarget').value;
+            
+            if (!title || !message) {
+                alert('Please enter both title and message');
+                return;
+            }
+            
+            if (!confirm(`Send notification to ${target === 'all' ? 'all users' : target}?`)) return;
+            
+            try {
+                const response = await fetch(`${API_BASE}/admin/broadcast`, {
+                    method: 'POST',
+                    headers: { 
+                        'Authorization': `Bearer ${authToken}`,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ title, message, target })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    alert(`✅ Notification sent to ${result.total_recipients} users!`);
+                    document.getElementById('broadcastTitle').value = '';
+                    document.getElementById('broadcastMessage').value = '';
+                    loadBroadcasts();
+                } else {
+                    alert('Failed to send notification');
+                }
+            } catch (error) {
+                console.error('Broadcast error:', error);
+                alert('Failed to send notification');
+            }
+        }
+
+        function showBroadcastModal() {
+            showSection('broadcasts');
+        }
+
+        // Update showSection to load new data
+        const originalShowSection = showSection;
+        showSection = function(section) {
+            originalShowSection(section);
+            if (section === 'performance') loadPerformance();
+            if (section === 'broadcasts') loadBroadcasts();
+        };
+
+        // ==================== END PHASE 1 ====================
+
         // Auto-refresh stats
         setInterval(() => {
             if (authToken) loadStats();
