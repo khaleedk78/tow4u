@@ -12,6 +12,7 @@ import {
   Image,
   Platform,
   KeyboardAvoidingView,
+  TouchableOpacity,
 } from 'react-native';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +21,7 @@ import * as Location from 'expo-location';
 import { api } from '@/src/services/api';
 import { COLORS, SIZES, SERVICE_TYPES } from '@/src/constants/theme';
 import { AddressAutocomplete } from '@/src/components/AddressAutocomplete';
+import { PriceEstimator } from '@/src/components/PriceEstimator';
 
 export default function NewRequestScreen() {
   const router = useRouter();
