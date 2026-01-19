@@ -2611,6 +2611,18 @@ async def get_admin_live_data(request: Request):
         {"_id": 0}
     ).to_list(100)
     
+    # Enrich online drivers with company info
+    enriched_drivers = []
+    for driver in online_drivers:
+        company = await db.tow_companies.find_one({"user_id": driver.get("user_id")}, {"_id": 0})
+        user = await db.users.find_one({"user_id": driver.get("user_id")}, {"_id": 0})
+        enriched_drivers.append({
+            **serialize_doc(driver),
+            "company_name": company.get("business_name") if company else "Unknown Company",
+            "driver_name": user.get("name") if user else "Unknown Driver",
+            "phone": company.get("phone") if company else None
+        })
+    
     # Pending requests
     pending_requests = await db.service_requests.find(
         {"status": "pending"},
@@ -2619,7 +2631,7 @@ async def get_admin_live_data(request: Request):
     
     return {
         "active_jobs": enriched_jobs,
-        "online_drivers": [serialize_doc(d) for d in online_drivers],
+        "online_drivers": enriched_drivers,
         "pending_requests": [serialize_doc(r) for r in pending_requests]
     }
 
