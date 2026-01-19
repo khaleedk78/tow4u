@@ -1251,11 +1251,19 @@
                 // Add driver markers
                 data.online_drivers.forEach(driver => {
                     const marker = L.circleMarker([driver.lat, driver.lng], {
-                        radius: 8,
+                        radius: 10,
                         fillColor: '#00C853',
                         color: '#fff',
-                        fillOpacity: 0.8
-                    }).addTo(liveMap).bindPopup('Online Driver');
+                        weight: 2,
+                        fillOpacity: 0.9
+                    }).addTo(liveMap).bindPopup(`
+                        <div style="text-align: center;">
+                            <b style="color: #6200EA;">🚚 ${driver.company_name || 'Unknown Company'}</b><br>
+                            <span style="color: #666;">Driver: ${driver.driver_name || 'Unknown'}</span><br>
+                            ${driver.phone ? `<span style="color: #888;">📞 ${driver.phone}</span>` : ''}
+                            <br><small style="color: #00C853;">● Online</small>
+                        </div>
+                    `);
                     liveMarkers.push(marker);
                 });
                 
