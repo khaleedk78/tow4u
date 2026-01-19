@@ -49,6 +49,7 @@ export default function NewRequestScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [loadingLocation, setLoadingLocation] = useState(false);
   const [locationError, setLocationError] = useState('');
+  const [showPriceEstimate, setShowPriceEstimate] = useState(true);
 
   const serviceName = SERVICE_TYPES.find((s) => s.id === serviceType)?.label || serviceType || 'Service';
   const requiresDestination = serviceType === 'tow';
