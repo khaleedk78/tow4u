@@ -968,6 +968,87 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Driver Performance Section -->
+            <div class="tab-content" id="performanceSection">
+                <div class="header">
+                    <h1 class="page-title">Driver Performance</h1>
+                    <button class="btn btn-outline" onclick="loadPerformance()">🔄 Refresh</button>
+                </div>
+                
+                <div class="stats-grid" id="performanceStats">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #4CAF50 0%, #2E7D32 100%);">⭐</div>
+                        <div class="stat-value" id="avgRating">-</div>
+                        <div class="stat-label">Avg Rating</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #2196F3 0%, #1565C0 100%);">📊</div>
+                        <div class="stat-value" id="avgCompletion">-</div>
+                        <div class="stat-label">Avg Completion Rate</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #FF9800 0%, #EF6C00 100%);">⏱️</div>
+                        <div class="stat-value" id="avgResponse">-</div>
+                        <div class="stat-label">Avg Response Time</div>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🏆 Driver Leaderboard</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-container" id="performanceTable"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Broadcasts Section -->
+            <div class="tab-content" id="broadcastsSection">
+                <div class="header">
+                    <h1 class="page-title">Push Notifications</h1>
+                    <button class="btn btn-primary" onclick="showBroadcastModal()">📢 New Broadcast</button>
+                </div>
+                
+                <div class="grid-2">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">📤 Send Notification</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-group">
+                                <label class="form-label">Target Audience</label>
+                                <select class="form-input" id="broadcastTarget">
+                                    <option value="all">All Users</option>
+                                    <option value="customers">Customers Only</option>
+                                    <option value="drivers">Drivers Only</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Title</label>
+                                <input type="text" class="form-input" id="broadcastTitle" placeholder="Notification title...">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Message</label>
+                                <textarea class="form-input" id="broadcastMessage" rows="4" placeholder="Write your message..."></textarea>
+                            </div>
+                            <button class="btn btn-primary" onclick="sendBroadcast()" style="width: 100%;">
+                                📤 Send Notification
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">📜 Broadcast History</h3>
+                        </div>
+                        <div class="card-body" id="broadcastHistory">
+                            <!-- Filled by JS -->
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
