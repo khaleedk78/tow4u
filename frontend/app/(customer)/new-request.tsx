@@ -333,7 +333,19 @@ export default function NewRequestScreen() {
             </View>
           )}
 
-          <View style={styles.section}>
+          {/* Price Estimator */}
+          {showPriceEstimate && pickupCoords && (
+            <PriceEstimator
+              serviceType={serviceType}
+              pickupLat={pickupCoords.lat}
+              pickupLng={pickupCoords.lng}
+              destinationLat={destinationCoords?.lat}
+              destinationLng={destinationCoords?.lng}
+              onClose={() => setShowPriceEstimate(false)}
+            />
+          )}
+
+          <View style={styles.section}>>
             <Text style={styles.sectionTitle}>Additional Notes</Text>
             <TextInput
               style={[styles.input, styles.textArea]}
