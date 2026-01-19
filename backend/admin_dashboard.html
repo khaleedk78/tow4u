@@ -1173,6 +1173,67 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Support Tickets Section -->
+            <div class="tab-content" id="ticketsSection">
+                <div class="header">
+                    <h1 class="page-title">Support Tickets</h1>
+                    <div style="display: flex; gap: 8px;">
+                        <select class="form-input" id="ticketStatusFilter" onchange="loadTickets()" style="width: auto;">
+                            <option value="">All Tickets</option>
+                            <option value="open">Open</option>
+                            <option value="in_progress">In Progress</option>
+                            <option value="awaiting_response">Awaiting Response</option>
+                            <option value="resolved">Resolved</option>
+                        </select>
+                        <button class="btn btn-outline" onclick="loadTickets()">🔄 Refresh</button>
+                    </div>
+                </div>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #FF5722 0%, #E64A19 100%);">🎫</div>
+                        <div class="stat-value" id="openTickets">0</div>
+                        <div class="stat-label">Open Tickets</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #FF9800 0%, #EF6C00 100%);">⏳</div>
+                        <div class="stat-value" id="inProgressTickets">0</div>
+                        <div class="stat-label">In Progress</div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon" style="background: linear-gradient(135deg, #4CAF50 0%, #2E7D32 100%);">✅</div>
+                        <div class="stat-value" id="resolvedTickets">0</div>
+                        <div class="stat-label">Resolved</div>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">🎫 All Tickets</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-container" id="ticketsTable"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Audit Logs Section -->
+            <div class="tab-content" id="auditSection">
+                <div class="header">
+                    <h1 class="page-title">Audit Logs</h1>
+                    <button class="btn btn-outline" onclick="loadAuditLogs()">🔄 Refresh</button>
+                </div>
+                
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">📋 Recent Activity</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-container" id="auditLogsTable"></div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
