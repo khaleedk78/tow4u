@@ -288,7 +288,25 @@ export default function CustomerHomeScreen() {
           ))}
         </View>
 
-        <View style={styles.infoCard}>
+        {/* Quick Actions */}
+        <View style={styles.quickActions}>
+          <TouchableOpacity
+            style={styles.quickActionButton}
+            onPress={() => router.push('/(customer)/scheduled')}
+          >
+            <Ionicons name="calendar" size={20} color={COLORS.primary} />
+            <Text style={styles.quickActionText}>Schedule for Later</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.quickActionButton}
+            onPress={() => router.push('/(customer)/history')}
+          >
+            <Ionicons name="time" size={20} color={COLORS.primary} />
+            <Text style={styles.quickActionText}>Service History</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.infoCard}>>
           <Ionicons name="information-circle" size={24} color={COLORS.primary} />
           <View style={styles.infoContent}>
             <Text style={styles.infoTitle}>How it works</Text>
