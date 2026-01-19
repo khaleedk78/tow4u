@@ -472,6 +472,30 @@ const styles = StyleSheet.create({
   serviceLabelDisabled: {
     color: COLORS.disabled,
   },
+  quickActions: {
+    flexDirection: 'row',
+    marginHorizontal: SIZES.padding,
+    marginTop: 8,
+    marginBottom: 8,
+    gap: 12,
+  },
+  quickActionButton: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: COLORS.surface,
+    padding: 14,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.primary + '30',
+    gap: 8,
+  },
+  quickActionText: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: COLORS.primary,
+  },
   infoCard: {
     flexDirection: 'row',
     backgroundColor: COLORS.primaryLight + '15',
