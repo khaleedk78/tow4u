@@ -57,7 +57,10 @@
           "photosPermission": "Upload photos for service requests",
           "cameraPermission": "Take photos of your vehicle"
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-font",
+      "expo-web-browser"
     ],
     "experiments": {
       "typedRoutes": true
