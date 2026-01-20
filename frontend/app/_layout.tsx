@@ -8,7 +8,7 @@ import { LanguageProvider } from '@/src/i18n/LanguageContext';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Platform, View, StyleSheet, useWindowDimensions, ActivityIndicator, Text } from 'react-native';
 import * as Font from 'expo-font';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 
 export default function RootLayout() {
   const { height: windowHeight } = useWindowDimensions();
@@ -17,9 +17,10 @@ export default function RootLayout() {
   useEffect(() => {
     async function loadFonts() {
       try {
-        // Load Ionicons font
+        // Load all icon fonts used in the app
         await Font.loadAsync({
           ...Ionicons.font,
+          ...MaterialCommunityIcons.font,
         });
         setFontsLoaded(true);
       } catch (error) {
