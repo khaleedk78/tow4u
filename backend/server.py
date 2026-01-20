@@ -2281,7 +2281,7 @@ import hashlib
 import secrets
 
 # Legacy password (will be migrated to admin_users)
-ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'tow4u_admin_2024')
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'Admin2026$')
 
 # Admin permission levels
 ADMIN_ROLES = {
