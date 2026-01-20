@@ -1422,6 +1422,7 @@
     <script>
         const API_BASE = window.location.origin + '/api';
         let authToken = null;
+        let currentAdmin = null;
         let liveMap = null;
         let liveMarkers = [];
         let charts = {};
@@ -1429,22 +1430,42 @@
 
         // Login
         async function login() {
+            const username = document.getElementById('adminUsername').value.trim();
             const password = document.getElementById('adminPassword').value;
+            
+            if (!username || !password) {
+                alert('Please enter both username and password');
+                return;
+            }
+            
             try {
                 const response = await fetch(`${API_BASE}/admin/login`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ password })
+                    body: JSON.stringify({ username, password })
                 });
                 
                 if (response.ok) {
                     const data = await response.json();
                     authToken = data.token;
+                    currentAdmin = data.admin;
+                    
                     document.getElementById('loginContainer').style.display = 'none';
                     document.getElementById('dashboard').style.display = 'block';
+                    
+                    // Update admin info in sidebar
+                    document.getElementById('currentAdminName').textContent = currentAdmin.name || currentAdmin.username;
+                    document.getElementById('currentAdminRole').textContent = formatRole(currentAdmin.role);
+                    
+                    // Show/hide admin users nav based on role
+                    if (currentAdmin.role === 'super_admin') {
+                        document.getElementById('adminUsersNav').style.display = 'block';
+                    }
+                    
                     loadDashboard();
                 } else {
-                    alert('Invalid password');
+                    const error = await response.json();
+                    alert(error.detail || 'Invalid credentials');
                 }
             } catch (error) {
                 alert('Login failed: ' + error.message);
@@ -1452,10 +1473,28 @@
         }
 
         function logout() {
+            // Clear session on server
+            fetch(`${API_BASE}/admin/logout`, {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${authToken}` }
+            });
+            
             authToken = null;
+            currentAdmin = null;
             document.getElementById('loginContainer').style.display = 'block';
             document.getElementById('dashboard').style.display = 'none';
             document.getElementById('adminPassword').value = '';
+            document.getElementById('adminUsername').value = '';
+            document.getElementById('adminUsersNav').style.display = 'none';
+        }
+
+        function formatRole(role) {
+            const roleNames = {
+                'super_admin': 'Super Admin',
+                'manager': 'Manager',
+                'support': 'Support'
+            };
+            return roleNames[role] || role;
         }
 
         // Navigation
@@ -1475,6 +1514,8 @@
             else if (section === 'live') initLiveMap();
             else if (section === 'analytics') loadAnalytics();
             else if (section === 'reports') loadReportStats();
+            else if (section === 'adminUsers') loadAdminUsers();
+            else if (section === 'settings') loadSettings();
         }
 
         // Load Dashboard
