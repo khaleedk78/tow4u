@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -6,10 +6,40 @@ import { AuthProvider } from '@/src/context/AuthContext';
 import { NotificationProvider } from '@/src/context/NotificationContext';
 import { LanguageProvider } from '@/src/i18n/LanguageContext';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
-import { Platform, View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Platform, View, StyleSheet, useWindowDimensions, ActivityIndicator, Text } from 'react-native';
+import * as Font from 'expo-font';
+import { Ionicons } from '@expo/vector-icons';
 
 export default function RootLayout() {
   const { height: windowHeight } = useWindowDimensions();
+  const [fontsLoaded, setFontsLoaded] = useState(false);
+
+  useEffect(() => {
+    async function loadFonts() {
+      try {
+        // Load Ionicons font
+        await Font.loadAsync({
+          ...Ionicons.font,
+        });
+        setFontsLoaded(true);
+      } catch (error) {
+        console.error('Error loading fonts:', error);
+        // Still proceed even if fonts fail to load
+        setFontsLoaded(true);
+      }
+    }
+    loadFonts();
+  }, []);
+
+  // Show loading screen while fonts are loading
+  if (!fontsLoaded) {
+    return (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="large" color="#6200EA" />
+        <Text style={styles.loadingText}>Loading...</Text>
+      </View>
+    );
+  }
   
   const content = (
     <GestureHandlerRootView style={{ flex: 1 }}>
@@ -49,6 +79,17 @@ export default function RootLayout() {
 }
 
 const styles = StyleSheet.create({
+  loadingContainer: {
+    flex: 1,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: {
+    marginTop: 10,
+    fontSize: 16,
+    color: '#666',
+  },
   webContainer: {
     flex: 1,
     backgroundColor: '#1a1a2e',
