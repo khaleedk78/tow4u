@@ -21,8 +21,8 @@ interface LanguageOption {
 }
 
 const LANGUAGES: LanguageOption[] = [
-  { code: 'en', name: 'English', nativeName: 'English', flag: '🇬🇧' },
-  { code: 'fr', name: 'French', nativeName: 'Français', flag: '🇫🇷' },
+  { code: 'en', name: 'English', nativeName: 'English', flag: '🇨🇦' },
+  { code: 'fr', name: 'French', nativeName: 'Français', flag: '🇨🇦' },
 ];
 
 export default function LanguageScreen() {
