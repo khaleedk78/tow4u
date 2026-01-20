@@ -17,7 +17,7 @@ export function BrandHeader({ showBackground = false }: BrandHeaderProps) {
       { paddingTop: Platform.OS === 'web' ? 8 : Math.max(insets.top, 8) }
     ]}>
       <Image 
-        source={{ uri: 'https://customer-assets.emergentagent.com/job_tow4u-app-1/artifacts/cfgfv1va_T4U%20BW.png' }}
+        source={require('@/assets/logo.png')}
         style={styles.logo}
         resizeMode="contain"
       />
