@@ -17,7 +17,8 @@
         "NSCameraUsageDescription": "Take photos of your vehicle or accident scene",
         "NSPhotoLibraryUsageDescription": "Upload photos for service requests",
         "UIBackgroundModes": []
-      }
+      },
+      "entitlements": {}
     },
     "android": {
       "adaptiveIcon": {
@@ -55,15 +56,6 @@
         {
           "photosPermission": "Upload photos for service requests",
           "cameraPermission": "Take photos of your vehicle"
-        }
-      ],
-      [
-        "expo-notifications",
-        {
-          "icon": "./assets/logo.png",
-          "color": "#6200EA",
-          "sounds": [],
-          "mode": "production"
         }
       ]
     ],
