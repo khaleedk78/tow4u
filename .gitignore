@@ -77,12 +77,8 @@ agenthub/agents/youtube/db
 .cache/
 
 # Mobile development
-# Mobile development
 android-sdk/
 
 # NOTE: .env files are NOT gitignored for Emergent deployment
 # They contain deployment-specific configuration that gets auto-updated
--e 
-# Environment files
-*.env
-*.env.*
+# DO NOT add *.env or .env patterns here
