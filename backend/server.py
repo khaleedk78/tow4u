@@ -2305,8 +2305,8 @@ async def get_or_create_default_admin():
     if admin_count == 0:
         default_admin = {
             "admin_id": f"admin_{uuid.uuid4().hex[:12]}",
-            "username": "admin",
-            "email": "admin@tow4u.com",
+            "username": "admin@tow4you.ca",
+            "email": "admin@tow4you.ca",
             "password_hash": hash_password(ADMIN_PASSWORD),
             "role": "super_admin",
             "name": "Super Admin",
