@@ -325,17 +325,6 @@ export default function WelcomeScreen() {
             </LinearGradient>
           </TouchableOpacity>
 
-          {/* Apple Sign-In Button - Only shown on iOS */}
-          {Platform.OS === 'ios' && appleAuthAvailable && (
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_IN}
-              buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-              cornerRadius={14}
-              style={styles.appleButton}
-              onPress={loginWithApple}
-            />
-          )}
-
           <Text style={styles.termsText}>
             By continuing, you agree to our{' '}
             <Text style={styles.termsLink}>Terms of Service</Text>
