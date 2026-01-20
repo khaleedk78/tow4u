@@ -527,6 +527,11 @@ const styles = StyleSheet.create({
     color: COLORS.white,
     letterSpacing: 0.3,
   },
+  appleButton: {
+    width: '100%',
+    height: 50,
+    marginBottom: 12,
+  },
   termsText: {
     fontSize: 11,
     color: COLORS.textLight,
