@@ -237,62 +237,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const loginWithApple = async () => {
-    if (Platform.OS !== 'ios') {
-      console.log('Apple Sign-In is only available on iOS');
-      return;
-    }
-
-    try {
-      setLoading(true);
-      
-      const credential = await AppleAuthentication.signInAsync({
-        requestedScopes: [
-          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-          AppleAuthentication.AppleAuthenticationScope.EMAIL,
-        ],
-      });
-
-      console.log('Apple credential:', {
-        user: credential.user,
-        email: credential.email,
-        fullName: credential.fullName,
-      });
-
-      // Send Apple credential to backend for verification and session creation
-      const response = await api.post('/auth/apple', {
-        identity_token: credential.identityToken,
-        user: credential.user,
-        email: credential.email,
-        full_name: credential.fullName ? 
-          `${credential.fullName.givenName || ''} ${credential.fullName.familyName || ''}`.trim() : 
-          null,
-      });
-
-      const { user: userData, session_token } = response.data;
-      
-      await AsyncStorage.setItem('session_token', session_token);
-      setUser(userData);
-      
-      console.log('Apple Sign-In successful:', userData.email);
-      
-      // Register for push notifications
-      if (Platform.OS !== 'web') {
-        registerForPushNotifications().catch(err => {
-          console.log('[Push] Registration failed (non-critical):', err);
-        });
-      }
-    } catch (error: any) {
-      if (error.code === 'ERR_REQUEST_CANCELED') {
-        console.log('User cancelled Apple Sign-In');
-      } else {
-        console.error('Apple Sign-In failed:', error);
-      }
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const logout = async () => {
     try {
       await api.post('/auth/logout');
