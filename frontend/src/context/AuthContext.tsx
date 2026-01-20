@@ -203,16 +203,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setLoading(true);
       
       // For web, use the current origin
-      // For mobile, use deep linking
+      // For mobile, use deep linking with the app scheme
       let redirectUrl: string;
       
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        // Use the current origin for auth redirect - this ensures proper redirect across all environments
         const origin = window.location.origin;
         redirectUrl = origin + '/';
         console.log('Web redirect URL:', redirectUrl);
       } else {
-        redirectUrl = Linking.createURL('/');
+        // Use the app's custom scheme for mobile
+        redirectUrl = 'tow4u://auth';
         console.log('Mobile redirect URL:', redirectUrl);
       }
       
@@ -220,24 +220,86 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       console.log('Auth URL:', authUrl);
       
       if (Platform.OS === 'web') {
-        // For web, redirect to auth page
         window.location.href = authUrl;
       } else {
-        // For mobile, use WebBrowser
+        // For mobile, use WebBrowser with proper scheme
         const result = await WebBrowser.openAuthSessionAsync(authUrl, redirectUrl);
-        console.log('WebBrowser result:', result);
+        console.log('WebBrowser result type:', result.type);
         
         if (result.type === 'success' && result.url) {
+          console.log('Auth callback URL:', result.url);
           const sessionId = extractSessionId(result.url);
-          console.log('Extracted session_id from mobile result:', sessionId ? 'found' : 'not found');
+          console.log('Extracted session_id:', sessionId ? 'found' : 'not found');
           
           if (sessionId) {
             await exchangeSession(sessionId);
+          } else {
+            console.error('No session_id found in callback URL');
           }
+        } else if (result.type === 'cancel') {
+          console.log('User cancelled authentication');
+        } else {
+          console.log('Auth result:', result);
         }
       }
     } catch (error) {
       console.error('Login failed:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const loginWithApple = async () => {
+    if (Platform.OS !== 'ios') {
+      console.log('Apple Sign-In is only available on iOS');
+      return;
+    }
+
+    try {
+      setLoading(true);
+      
+      const credential = await AppleAuthentication.signInAsync({
+        requestedScopes: [
+          AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
+          AppleAuthentication.AppleAuthenticationScope.EMAIL,
+        ],
+      });
+
+      console.log('Apple credential:', {
+        user: credential.user,
+        email: credential.email,
+        fullName: credential.fullName,
+      });
+
+      // Send Apple credential to backend for verification and session creation
+      const response = await api.post('/auth/apple', {
+        identity_token: credential.identityToken,
+        user: credential.user,
+        email: credential.email,
+        full_name: credential.fullName ? 
+          `${credential.fullName.givenName || ''} ${credential.fullName.familyName || ''}`.trim() : 
+          null,
+      });
+
+      const { user: userData, session_token } = response.data;
+      
+      await AsyncStorage.setItem('session_token', session_token);
+      setUser(userData);
+      
+      console.log('Apple Sign-In successful:', userData.email);
+      
+      // Register for push notifications
+      if (Platform.OS !== 'web') {
+        registerForPushNotifications().catch(err => {
+          console.log('[Push] Registration failed (non-critical):', err);
+        });
+      }
+    } catch (error: any) {
+      if (error.code === 'ERR_REQUEST_CANCELED') {
+        console.log('User cancelled Apple Sign-In');
+      } else {
+        console.error('Apple Sign-In failed:', error);
+      }
     } finally {
       setLoading(false);
     }
