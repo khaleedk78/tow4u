@@ -336,9 +336,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         loading,
         isAuthenticated: !!user,
         login,
+        loginWithApple,
         logout,
         updateUser,
         refreshUser,
+        appleAuthAvailable,
       }}
     >
       {children}
