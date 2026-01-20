@@ -90,7 +90,7 @@ function AnimatedFeatureCard({ feature, index }: { feature: typeof FEATURES[0]; 
 }
 
 export default function WelcomeScreen() {
-  const { login, loginWithApple, loading, appleAuthAvailable } = useAuth();
+  const { login, loading } = useAuth();
   const insets = useSafeAreaInsets();
   
   // Animations
