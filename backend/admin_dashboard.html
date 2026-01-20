@@ -1379,6 +1379,46 @@
         </div>
     </div>
 
+    <!-- Create Admin User Modal -->
+    <div class="modal-overlay" id="adminModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h3 class="modal-title">Create Admin User</h3>
+                <button class="modal-close" onclick="closeAdminModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label class="form-label">Username (Email)</label>
+                    <input type="email" class="form-input" id="newAdminUsername" placeholder="e.g., admin@company.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Full Name</label>
+                    <input type="text" class="form-input" id="newAdminName" placeholder="e.g., John Doe">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Email</label>
+                    <input type="email" class="form-input" id="newAdminEmail" placeholder="e.g., john@company.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Password</label>
+                    <input type="password" class="form-input" id="newAdminPassword" placeholder="Min 8 characters">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">Role</label>
+                    <select class="form-input" id="newAdminRole">
+                        <option value="support">Support (Limited access - Dashboard, Tickets, Customers)</option>
+                        <option value="manager">Manager (Most features except Admin Users)</option>
+                        <option value="super_admin">Super Admin (Full access)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" onclick="closeAdminModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="createAdminUser()">Create Admin</button>
+            </div>
+        </div>
+    </div>
+
     <script>
         const API_BASE = window.location.origin + '/api';
         let authToken = null;
