@@ -72,11 +72,9 @@ const extractSessionId = (url: string): string | null => {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
-  const [appleAuthAvailable, setAppleAuthAvailable] = useState(false);
 
   useEffect(() => {
     checkAuth();
-    checkAppleAuthAvailability();
     
     // Set up deep link listener for mobile auth callback
     const subscription = Linking.addEventListener('url', handleDeepLink);
@@ -85,13 +83,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       subscription.remove();
     };
   }, []);
-
-  const checkAppleAuthAvailability = async () => {
-    if (Platform.OS === 'ios') {
-      const available = await AppleAuthentication.isAvailableAsync();
-      setAppleAuthAvailable(available);
-    }
-  };
 
   const handleDeepLink = async (event: { url: string }) => {
     console.log('Deep link received:', event.url);
