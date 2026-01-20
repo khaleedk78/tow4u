@@ -75,13 +75,56 @@ const extractSessionId = (url: string): string | null => {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [appleAuthAvailable, setAppleAuthAvailable] = useState(false);
 
   useEffect(() => {
     checkAuth();
+    checkAppleAuthAvailability();
+    
+    // Set up deep link listener for mobile auth callback
+    const subscription = Linking.addEventListener('url', handleDeepLink);
+    
+    return () => {
+      subscription.remove();
+    };
   }, []);
+
+  const checkAppleAuthAvailability = async () => {
+    if (Platform.OS === 'ios') {
+      const available = await AppleAuthentication.isAvailableAsync();
+      setAppleAuthAvailable(available);
+    }
+  };
+
+  const handleDeepLink = async (event: { url: string }) => {
+    console.log('Deep link received:', event.url);
+    const sessionId = extractSessionId(event.url);
+    if (sessionId) {
+      console.log('Found session_id in deep link');
+      try {
+        await exchangeSession(sessionId);
+      } catch (error) {
+        console.error('Failed to exchange session from deep link:', error);
+      }
+    }
+  };
 
   const checkAuth = async () => {
     try {
+      // Check for initial URL (app opened via deep link)
+      if (Platform.OS !== 'web') {
+        const initialUrl = await Linking.getInitialURL();
+        if (initialUrl) {
+          console.log('Initial URL:', initialUrl);
+          const sessionId = extractSessionId(initialUrl);
+          if (sessionId) {
+            console.log('Found session_id in initial URL');
+            await exchangeSession(sessionId);
+            return;
+          }
+        }
+      }
+      
       // Check for session_id in URL (web)
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
         const fullUrl = window.location.href;
