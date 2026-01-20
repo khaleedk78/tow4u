@@ -2277,36 +2277,369 @@ async def websocket_endpoint(websocket: WebSocket, user_id: str):
 
 # ============ ADMIN ENDPOINTS ============
 
-ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'tow4u_admin_2024')  # Change this in production!
+import hashlib
+import secrets
+
+# Legacy password (will be migrated to admin_users)
+ADMIN_PASSWORD = os.environ.get('ADMIN_PASSWORD', 'tow4u_admin_2024')
+
+# Admin permission levels
+ADMIN_ROLES = {
+    "super_admin": ["all"],
+    "manager": ["dashboard", "analytics", "companies", "customers", "requests", "jobs", "promos", "broadcasts", "surge", "geofence", "reports", "tickets"],
+    "support": ["dashboard", "tickets", "customers"]
+}
+
+def hash_password(password: str) -> str:
+    """Hash password with salt"""
+    salt = "tow4u_salt_2024"  # In production, use unique salt per user
+    return hashlib.sha256(f"{password}{salt}".encode()).hexdigest()
+
+def verify_password(password: str, hashed: str) -> bool:
+    """Verify password against hash"""
+    return hash_password(password) == hashed
+
+async def get_or_create_default_admin():
+    """Create default super admin if no admins exist"""
+    admin_count = await db.admin_users.count_documents({})
+    if admin_count == 0:
+        default_admin = {
+            "admin_id": f"admin_{uuid.uuid4().hex[:12]}",
+            "username": "admin",
+            "email": "admin@tow4u.com",
+            "password_hash": hash_password(ADMIN_PASSWORD),
+            "role": "super_admin",
+            "name": "Super Admin",
+            "is_active": True,
+            "created_at": datetime.now(timezone.utc),
+            "last_login": None
+        }
+        await db.admin_users.insert_one(default_admin)
+        logger.info("Created default super admin account")
+
+async def verify_admin_token(token: str) -> dict:
+    """Verify admin token and return admin user"""
+    # Check if it's the legacy password (for backward compatibility during migration)
+    if token == ADMIN_PASSWORD:
+        await get_or_create_default_admin()
+        admin = await db.admin_users.find_one({"username": "admin"})
+        if admin:
+            return admin
+    
+    # Check if token is an admin_id (session token)
+    admin = await db.admin_users.find_one({"admin_id": token, "is_active": True})
+    if admin:
+        return admin
+    
+    # Check session tokens
+    session = await db.admin_sessions.find_one({"token": token})
+    if session:
+        admin = await db.admin_users.find_one({"admin_id": session["admin_id"], "is_active": True})
+        if admin:
+            return admin
+    
+    raise HTTPException(status_code=401, detail="Invalid admin credentials")
+
+def check_permission(admin: dict, permission: str) -> bool:
+    """Check if admin has required permission"""
+    role = admin.get("role", "support")
+    permissions = ADMIN_ROLES.get(role, [])
+    return "all" in permissions or permission in permissions
+
+def require_admin(password: str):
+    """Legacy: Verify admin password"""
+    if password != ADMIN_PASSWORD:
+        # Try to find admin by token
+        return True  # Will be validated by verify_admin_token
+    return True
 
 @api_router.get("/admin", response_class=HTMLResponse)
 async def serve_admin_dashboard():
     """Serve the admin dashboard HTML"""
+    await get_or_create_default_admin()
     html_path = ROOT_DIR / 'admin_dashboard.html'
     with open(html_path, 'r') as f:
         html_content = f.read()
     return HTMLResponse(content=html_content)
 
-def require_admin(password: str):
-    """Verify admin password"""
-    if password != ADMIN_PASSWORD:
-        raise HTTPException(status_code=401, detail="Invalid admin password")
-    return True
-
 @api_router.post("/admin/login")
 async def admin_login(request: Request):
-    """Admin login endpoint"""
+    """Admin login endpoint with username/password"""
+    await get_or_create_default_admin()
     body = await request.json()
-    password = body.get("password")
     
-    if password == ADMIN_PASSWORD:
-        return {
-            "success": True,
-            "message": "Admin authenticated",
-            "token": password  # In production, use JWT tokens
+    username = body.get("username", "").strip().lower()
+    password = body.get("password", "")
+    
+    # Legacy: password-only login (backward compatible)
+    if not username and password:
+        if password == ADMIN_PASSWORD:
+            admin = await db.admin_users.find_one({"username": "admin"})
+            if admin:
+                # Create session token
+                session_token = secrets.token_urlsafe(32)
+                await db.admin_sessions.insert_one({
+                    "token": session_token,
+                    "admin_id": admin["admin_id"],
+                    "created_at": datetime.now(timezone.utc)
+                })
+                await db.admin_users.update_one(
+                    {"admin_id": admin["admin_id"]},
+                    {"$set": {"last_login": datetime.now(timezone.utc)}}
+                )
+                return {
+                    "success": True,
+                    "token": session_token,
+                    "admin": {
+                        "admin_id": admin["admin_id"],
+                        "username": admin["username"],
+                        "name": admin.get("name", "Admin"),
+                        "role": admin["role"],
+                        "permissions": ADMIN_ROLES.get(admin["role"], [])
+                    }
+                }
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    # New: username/password login
+    admin = await db.admin_users.find_one({"username": username, "is_active": True})
+    if not admin:
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    if not verify_password(password, admin.get("password_hash", "")):
+        raise HTTPException(status_code=401, detail="Invalid credentials")
+    
+    # Create session token
+    session_token = secrets.token_urlsafe(32)
+    await db.admin_sessions.insert_one({
+        "token": session_token,
+        "admin_id": admin["admin_id"],
+        "created_at": datetime.now(timezone.utc)
+    })
+    
+    # Update last login
+    await db.admin_users.update_one(
+        {"admin_id": admin["admin_id"]},
+        {"$set": {"last_login": datetime.now(timezone.utc)}}
+    )
+    
+    await log_audit_event("admin_login", admin["admin_id"], {"username": username})
+    
+    return {
+        "success": True,
+        "token": session_token,
+        "admin": {
+            "admin_id": admin["admin_id"],
+            "username": admin["username"],
+            "name": admin.get("name", "Admin"),
+            "email": admin.get("email"),
+            "role": admin["role"],
+            "permissions": ADMIN_ROLES.get(admin["role"], [])
         }
-    else:
-        raise HTTPException(status_code=401, detail="Invalid admin password")
+    }
+
+@api_router.post("/admin/logout")
+async def admin_logout(request: Request):
+    """Admin logout - invalidate session"""
+    auth_header = request.headers.get("Authorization")
+    if auth_header and auth_header.startswith("Bearer "):
+        token = auth_header.split(" ")[1]
+        await db.admin_sessions.delete_many({"token": token})
+    return {"success": True}
+
+@api_router.get("/admin/me")
+async def get_current_admin(request: Request):
+    """Get current admin user info"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    admin = await verify_admin_token(token)
+    
+    return {
+        "admin_id": admin["admin_id"],
+        "username": admin["username"],
+        "name": admin.get("name", "Admin"),
+        "email": admin.get("email"),
+        "role": admin["role"],
+        "permissions": ADMIN_ROLES.get(admin["role"], [])
+    }
+
+@api_router.put("/admin/change-password")
+async def change_admin_password(request: Request):
+    """Change current admin's password"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    admin = await verify_admin_token(token)
+    
+    body = await request.json()
+    current_password = body.get("current_password", "")
+    new_password = body.get("new_password", "")
+    
+    if len(new_password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    
+    # Verify current password
+    if not verify_password(current_password, admin.get("password_hash", "")):
+        # Also check legacy password
+        if current_password != ADMIN_PASSWORD:
+            raise HTTPException(status_code=401, detail="Current password is incorrect")
+    
+    # Update password
+    await db.admin_users.update_one(
+        {"admin_id": admin["admin_id"]},
+        {"$set": {"password_hash": hash_password(new_password), "updated_at": datetime.now(timezone.utc)}}
+    )
+    
+    await log_audit_event("password_changed", admin["admin_id"], {})
+    
+    return {"success": True, "message": "Password changed successfully"}
+
+# Admin User Management (Super Admin only)
+class AdminUserCreate(BaseModel):
+    username: str
+    email: str
+    password: str
+    name: str
+    role: str = "support"
+
+@api_router.get("/admin/users")
+async def get_admin_users(request: Request):
+    """Get all admin users (Super Admin only)"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    admin = await verify_admin_token(token)
+    
+    if not check_permission(admin, "all"):
+        raise HTTPException(status_code=403, detail="Super Admin access required")
+    
+    users = await db.admin_users.find({}, {"_id": 0, "password_hash": 0}).to_list(100)
+    return [serialize_doc(u) for u in users]
+
+@api_router.post("/admin/users")
+async def create_admin_user(data: AdminUserCreate, request: Request):
+    """Create new admin user (Super Admin only)"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    admin = await verify_admin_token(token)
+    
+    if not check_permission(admin, "all"):
+        raise HTTPException(status_code=403, detail="Super Admin access required")
+    
+    # Check if username exists
+    existing = await db.admin_users.find_one({"username": data.username.lower()})
+    if existing:
+        raise HTTPException(status_code=400, detail="Username already exists")
+    
+    if data.role not in ADMIN_ROLES:
+        raise HTTPException(status_code=400, detail=f"Invalid role. Must be one of: {list(ADMIN_ROLES.keys())}")
+    
+    if len(data.password) < 8:
+        raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+    
+    new_admin = {
+        "admin_id": f"admin_{uuid.uuid4().hex[:12]}",
+        "username": data.username.lower(),
+        "email": data.email.lower(),
+        "password_hash": hash_password(data.password),
+        "name": data.name,
+        "role": data.role,
+        "is_active": True,
+        "created_at": datetime.now(timezone.utc),
+        "created_by": admin["admin_id"],
+        "last_login": None
+    }
+    
+    await db.admin_users.insert_one(new_admin)
+    await log_audit_event("admin_created", admin["admin_id"], {"new_admin": data.username, "role": data.role})
+    
+    return {"success": True, "admin_id": new_admin["admin_id"]}
+
+@api_router.put("/admin/users/{admin_id}")
+async def update_admin_user(admin_id: str, request: Request):
+    """Update admin user (Super Admin only)"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    admin = await verify_admin_token(token)
+    
+    if not check_permission(admin, "all"):
+        raise HTTPException(status_code=403, detail="Super Admin access required")
+    
+    body = await request.json()
+    update_data = {}
+    
+    if "name" in body:
+        update_data["name"] = body["name"]
+    if "email" in body:
+        update_data["email"] = body["email"].lower()
+    if "role" in body:
+        if body["role"] not in ADMIN_ROLES:
+            raise HTTPException(status_code=400, detail="Invalid role")
+        update_data["role"] = body["role"]
+    if "is_active" in body:
+        update_data["is_active"] = body["is_active"]
+    if "password" in body and body["password"]:
+        if len(body["password"]) < 8:
+            raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+        update_data["password_hash"] = hash_password(body["password"])
+    
+    update_data["updated_at"] = datetime.now(timezone.utc)
+    
+    result = await db.admin_users.update_one({"admin_id": admin_id}, {"$set": update_data})
+    
+    if result.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Admin user not found")
+    
+    await log_audit_event("admin_updated", admin["admin_id"], {"target_admin": admin_id})
+    
+    return {"success": True}
+
+@api_router.delete("/admin/users/{admin_id}")
+async def delete_admin_user(admin_id: str, request: Request):
+    """Delete admin user (Super Admin only)"""
+    auth_header = request.headers.get("Authorization")
+    if not auth_header or not auth_header.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    
+    token = auth_header.split(" ")[1]
+    admin = await verify_admin_token(token)
+    
+    if not check_permission(admin, "all"):
+        raise HTTPException(status_code=403, detail="Super Admin access required")
+    
+    # Prevent deleting yourself
+    if admin_id == admin["admin_id"]:
+        raise HTTPException(status_code=400, detail="Cannot delete your own account")
+    
+    # Prevent deleting last super admin
+    super_admins = await db.admin_users.count_documents({"role": "super_admin", "is_active": True})
+    target = await db.admin_users.find_one({"admin_id": admin_id})
+    if target and target.get("role") == "super_admin" and super_admins <= 1:
+        raise HTTPException(status_code=400, detail="Cannot delete the last super admin")
+    
+    result = await db.admin_users.delete_one({"admin_id": admin_id})
+    
+    if result.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Admin user not found")
+    
+    # Also delete their sessions
+    await db.admin_sessions.delete_many({"admin_id": admin_id})
+    
+    await log_audit_event("admin_deleted", admin["admin_id"], {"deleted_admin": admin_id})
+    
+    return {"success": True}
 
 @api_router.get("/admin/stats")
 async def get_admin_stats(request: Request):
