@@ -1248,6 +1248,81 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Admin Users Section -->
+            <div class="tab-content" id="adminUsersSection">
+                <div class="header">
+                    <h1 class="page-title">Admin Users Management</h1>
+                    <button class="btn btn-primary" onclick="showCreateAdminModal()">➕ Add Admin User</button>
+                </div>
+                
+                <div class="card">
+                    <div class="card-header">
+                        <h3 class="card-title">👤 Admin Users</h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="table-container" id="adminUsersTable"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings Section -->
+            <div class="tab-content" id="settingsSection">
+                <div class="header">
+                    <h1 class="page-title">Settings</h1>
+                </div>
+                
+                <div class="stats-grid" style="grid-template-columns: repeat(2, 1fr);">
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">🔐 Change Password</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="form-group">
+                                <label class="form-label">Current Password</label>
+                                <input type="password" class="form-input" id="currentPassword" placeholder="Enter current password">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">New Password</label>
+                                <input type="password" class="form-input" id="newPassword" placeholder="Enter new password (min 8 characters)">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">Confirm New Password</label>
+                                <input type="password" class="form-input" id="confirmPassword" placeholder="Confirm new password">
+                            </div>
+                            <button class="btn btn-primary" onclick="changePassword()" style="width: 100%;">
+                                🔐 Change Password
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title">👤 My Account</h3>
+                        </div>
+                        <div class="card-body" id="myAccountInfo">
+                            <div class="user-detail-card">
+                                <div class="user-detail-row">
+                                    <span style="color: var(--gray);">Username</span>
+                                    <strong id="myUsername">-</strong>
+                                </div>
+                                <div class="user-detail-row">
+                                    <span style="color: var(--gray);">Email</span>
+                                    <strong id="myEmail">-</strong>
+                                </div>
+                                <div class="user-detail-row">
+                                    <span style="color: var(--gray);">Role</span>
+                                    <strong id="myRole">-</strong>
+                                </div>
+                                <div class="user-detail-row">
+                                    <span style="color: var(--gray);">Last Login</span>
+                                    <strong id="myLastLogin">-</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
