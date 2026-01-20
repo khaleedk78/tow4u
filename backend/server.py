@@ -490,7 +490,7 @@ async def exchange_session(request: Request):
     if not session_id:
         raise HTTPException(status_code=400, detail="session_id is required")
     
-    # Exchange session_id with Emergent Auth
+    # Exchange session_id with Auth Service
     async with httpx.AsyncClient() as client:
         try:
             response = await client.get(
