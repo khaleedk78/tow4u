@@ -15,7 +15,8 @@
         "NSLocationWhenInUseUsageDescription": "We need your location to find nearby tow services",
         "NSLocationAlwaysUsageDescription": "Track your job location in background",
         "NSCameraUsageDescription": "Take photos of your vehicle or accident scene",
-        "NSPhotoLibraryUsageDescription": "Upload photos for service requests"
+        "NSPhotoLibraryUsageDescription": "Upload photos for service requests",
+        "UIBackgroundModes": []
       }
     },
     "android": {
@@ -54,6 +55,15 @@
         {
           "photosPermission": "Upload photos for service requests",
           "cameraPermission": "Take photos of your vehicle"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/logo.png",
+          "color": "#6200EA",
+          "sounds": [],
+          "mode": "production"
         }
       ]
     ],
