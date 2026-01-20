@@ -721,9 +721,21 @@
                     <span class="nav-icon">📋</span>
                     <span>Audit Logs</span>
                 </div>
+                <div class="nav-item" id="adminUsersNav" onclick="showSection('adminUsers')" style="display: none;">
+                    <span class="nav-icon">👤</span>
+                    <span>Admin Users</span>
+                </div>
+                <div class="nav-item" onclick="showSection('settings')">
+                    <span class="nav-icon">⚙️</span>
+                    <span>Settings</span>
+                </div>
             </nav>
             
             <div class="logout-btn">
+                <div class="user-info" id="currentAdminInfo" style="padding: 12px; margin-bottom: 8px; background: var(--light-gray); border-radius: 8px;">
+                    <div style="font-weight: 600; color: var(--text);" id="currentAdminName">Admin</div>
+                    <div style="font-size: 11px; color: var(--gray);" id="currentAdminRole">Super Admin</div>
+                </div>
                 <div class="nav-item" onclick="logout()">
                     <span class="nav-icon">🚪</span>
                     <span>Logout</span>
